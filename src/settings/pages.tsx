@@ -1,0 +1,694 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  ArrowClockwise, ArrowRight, Broom, CalendarBlank, CaretRight, Check, CheckCircle, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
+  Trash, Warning, X,
+} from '@phosphor-icons/react'
+import { MODULES, moduleLabel } from '../connectors/data'
+import type { CleanupRule } from '../connectors/DataCleanupPanel'
+import {
+  type BlockedApi, CLIENT_ID, CLIENT_SECRET, type Domain, type Env, ENVIRONMENTS, type InternalIp, type PartnerGroup, type Product, type Thresholds, type WorkspaceConfig,
+} from './data'
+import { Button, Card, CopyButton, NumberInput, Row, SaveBar, SecretInput, Select, Tag, TextInput, Toggle, useDraft } from './ui'
+
+/* ── Profile (unchanged from preprod) ─────────────────────────── */
+export function ProfilePage() {
+  const rows = [['Login Id', 'rashilakhyani'], ['Email Id', 'rashi@example.com'], ['First Name', 'Rashi'], ['Last Name', 'Lakhyani']]
+  return (
+    <div className="mx-auto max-w-[800px] space-y-5">
+      <div className="flex flex-col items-center gap-3">
+        <span className="grid h-24 w-24 place-items-center rounded-full bg-mds-gray-500 text-interface-titles-xxl-normal text-text-default-static">R</span>
+        <Button>Upload Photo</Button>
+        <p className="text-center text-interface-body-s-light text-text-default-subdued">Ideal size : 80kb<br />Dimension : 80 x 80</p>
+      </div>
+      <Card title="General Information">
+        {rows.map(([k, v]) => <Row key={k} label={k} required><span className="text-interface-body-m-normal text-text-default-regular">{v}</span></Row>)}
+      </Card>
+      <Card title="Change Password">
+        {['Current Password', 'New Password', 'Confirm Password'].map((k) => (
+          <Row key={k} label={k} required flush><SecretInput ariaLabel={k} value="" placeholder={`Enter ${k.split(' ')[0].toLowerCase()} password`} readOnly /></Row>
+        ))}
+      </Card>
+    </div>
+  )
+}
+
+function IconBtn({ label, children, onClick }: { label: string; children: ReactNode; onClick?: () => void }) {
+  return <button aria-label={label} title={label} onClick={onClick} className="grid h-7 w-7 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">{children}</button>
+}
+
+export function PlaceholderPage({ label }: { label: string }) {
+  return (
+    <div className="grid place-items-center rounded-[4px] border border-dashed border-stroke-section px-6 py-20 text-center">
+      <p className="text-interface-titles-l-normal text-text-default-regular">{label}</p>
+      <p className="mt-1 text-interface-body-m-normal text-text-default-subdued">Existing page — unchanged in this prototype.</p>
+    </div>
+  )
+}
+
+
+/* ── Workspace Config ─────────────────────────────────────────── */
+const METHODS = ['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m === 'ANY' ? 'Any of the Methods' : m }))
+const PERIODS = [7, 14, 30, 60, 90].map((d) => ({ value: String(d), label: `${d} days` }))
+const ENV_OPTS = ['All environments', ...ENVIRONMENTS.map((e) => e.name)].map((e) => ({ value: e, label: e }))
+
+export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
+  saved: WorkspaceConfig; cleanup: CleanupRule[]; onSave: (v: WorkspaceConfig) => void; onSaveCleanup: (r: CleanupRule[]) => void
+}) {
+  const { draft, set, changed, reset } = useDraft(saved)
+  /* cleanup rules are edited right in the table and save with the rest of the page */
+  const [cleanDraft, setCleanDraft] = useState(cleanup)
+  useEffect(() => { setCleanDraft(cleanup) }, [cleanup])
+  const cleanChanged = JSON.stringify(cleanDraft) !== JSON.stringify(cleanup)
+  const setRule = (i: number, patch: Partial<CleanupRule>) => setCleanDraft((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const freeModules = MODULES.filter((m) => !cleanDraft.some((r) => r.moduleId === m.id))
+  const headerErr = !draft.analyticsHeader.trim() ? 'Enter a header name.' : !/^[A-Za-z0-9-]+$/.test(draft.analyticsHeader) ? 'Use letters, numbers and hyphens only.' : null
+  const [regen, setRegen] = useState<'idle' | 'confirm' | 'done'>('idle')
+  const pathErr = (p: string) => (!p.trim() ? 'Enter a path.' : !p.startsWith('/') ? 'Paths start with “/”.' : null)
+  const docuwizErr = draft.docuwizSync && !/^https?:\/\/.+/.test(draft.docuwizUrl) ? 'Enter a full URL, starting with https://' : null
+  const invalid = !!headerErr || draft.blocked.some((b) => pathErr(b.path)) || !!docuwizErr || cleanDraft.some((r) => !r.range)
+  const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+
+  return (
+    <div className="space-y-5">
+      <Card id="ws-general" title="General" desc="How APIwiz reads your APIs.">
+        <Row label="App analytics header" required flush help={<>
+          The request header that names the calling app. API Insights groups traffic by its value.
+          <span className="mt-2 block text-interface-labels-xxs-normal uppercase tracking-wide opacity-70">Example request</span>
+          <span className="mt-0.5 block font-mono text-interface-body-s-normal">{draft.analyticsHeader || 'x-app-id'}: mobile-banking</span>
+        </>}>
+          <TextInput ariaLabel="App analytics header" mono value={draft.analyticsHeader} onChange={(v) => set('analyticsHeader', v.trim())} placeholder="x-app-id" error={headerErr} />
+        </Row>
+        <Row label="Allow tagging" help="Let people tag APIs, specs and resources. Off hides tags but keeps them.">
+          <Toggle label="Allow tagging" checked={draft.taggingAllowed} onChange={(v) => set('taggingAllowed', v)} />
+        </Row>
+        <Row label="AI features" help="AI features use the language model set up in Connectors.">
+          <a href="connectors.html#llm" className="inline-flex h-8 items-center gap-1 text-interface-body-m-normal text-text-color-blue hover:underline">
+            Manage in Connectors <ArrowRight size={14} />
+          </a>
+        </Row>
+      </Card>
+
+      <Card id="ws-security" title="Security" desc="Sign-in and API credentials.">
+        <Row label="Two-factor authentication" help="Everyone must enter a second code when they sign in.">
+          <Toggle label="Two-factor authentication" checked={draft.twoFactor} onChange={(v) => set('twoFactor', v)} />
+        </Row>
+        {draft.twoFactor && (
+          <Row label="Second-factor method" flush>
+            <Select ariaLabel="Second-factor method" value={draft.twoFactorMethod} onChange={(v) => set('twoFactorMethod', v)}
+              options={[{ value: 'app', label: 'Authenticator app' }, { value: 'email', label: 'Code by email' }]} />
+          </Row>
+        )}
+        <Row label="Client ID" help="Identifies this workspace when another system calls APIwiz." flush>
+          <div className="-ml-3 flex h-8 w-[calc(100%+12px)] items-center rounded-[4px] pl-3 pr-1 hover:bg-surface-default-underground">
+            <span className="flex-1 truncate font-mono text-interface-body-s-normal text-text-default-subtle">{CLIENT_ID}</span>
+            <span className="flex opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"><CopyButton text={CLIENT_ID} /></span>
+          </div>
+        </Row>
+        <Row label="Client secret" encrypted help="Keep it private. Regenerating it stops the old secret working at once." flush={regen === 'idle'}>
+          <SecretInput ariaLabel="Client secret" readOnly value={regen === 'done' ? 'sk_live_9Tm2Rk8Pq4Ld6Wf1Zx3Hv7Ja' : CLIENT_SECRET}
+            extra={<button type="button" onClick={() => setRegen('confirm')} aria-label="Regenerate secret" title="Regenerate secret"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover"><ArrowClockwise size={15} /></button>} />
+          {regen === 'confirm' && (
+            <div className="mt-2 mr-4 flex items-start gap-2 rounded-[4px] border border-stroke-red-subtle bg-surface-color-red-default-subtle p-2.5">
+              <Warning size={16} className="mt-0.5 shrink-0 text-text-color-red" />
+              <div className="flex-1">
+                <p className="text-interface-body-s-normal text-text-default-regular">Regenerate the client secret? Systems using the current one stop working until you update them.</p>
+                <div className="mt-2 flex gap-2">
+                  <Button kind="danger" onClick={() => setRegen('done')}>Regenerate</Button>
+                  <Button kind="ghost" onClick={() => setRegen('idle')}>Cancel</Button>
+                </div>
+              </div>
+            </div>
+          )}
+          {regen === 'done' && (
+            <p className="mt-1.5 flex items-center gap-1.5 pl-3 text-interface-body-s-normal text-text-color-success"><CheckCircle size={14} weight="fill" /> New secret created. Copy it now and update your systems.</p>
+          )}
+        </Row>
+      </Card>
+
+      <Card id="ws-data" title="Data & capture" desc="What gets recorded, and for how long.">
+        {/* rules as a small table across the card — one rule per line, columns line up */}
+          <Row stack label="Block API capturing" help="Matching calls aren't recorded. * matches one path segment, ** any depth.">
+            <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
+              <div className="grid grid-cols-[minmax(188px,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)_44px] border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle">
+                <span className="px-4 py-2">Method</span><span className="px-4 py-2">Path</span><span className="px-4 py-2">Environment</span><span />
+              </div>
+              {draft.blocked.length === 0 && (
+                <p className="border-b border-stroke-subsection px-4 py-3 text-interface-body-s-light text-text-default-subdued">Nothing blocked. All captured calls are recorded.</p>
+              )}
+              {draft.blocked.map((b) => (
+                <div key={b.id} className="grid grid-cols-[minmax(188px,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)_44px] items-start border-b border-stroke-subsection py-1">
+                  <div className="pl-4 pr-1"><Select ariaLabel="Method" value={b.method} onChange={(v) => setBlocked(b.id, { method: v })} options={METHODS} /></div>
+                  <div className="pl-4 pr-1"><TextInput ariaLabel="Path" mono value={b.path} onChange={(v) => setBlocked(b.id, { path: v })} placeholder="/path/**" error={pathErr(b.path)} /></div>
+                  <div className="pl-4 pr-1"><Select ariaLabel="Environment" value={b.env} onChange={(v) => setBlocked(b.id, { env: v })} options={ENV_OPTS} /></div>
+                  <div className="grid h-8 place-items-center"><IconBtn label="Remove rule" onClick={() => set('blocked', draft.blocked.filter((x) => x.id !== b.id))}><Trash size={15} /></IconBtn></div>
+                </div>
+              ))}
+              <div className="px-1 py-1">
+                <Button kind="ghost" icon={<Plus size={16} />} onClick={() => set('blocked', [...draft.blocked, { id: `b${Date.now()}`, method: 'ANY', path: '', env: 'All environments' }])}>Add rule</Button>
+              </div>
+            </div>
+          </Row>
+        {/* pick module and period right in the table */}
+          <Row stack label="Data cleanup" help="Deletes old data daily at 00:00.">
+            <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
+              <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_44px] border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle">
+                <span className="truncate px-4 py-2">Module</span><span className="truncate px-4 py-2">Keep data for</span><span />
+              </div>
+              {cleanDraft.length === 0 && (
+                <div className="flex flex-col items-center border-b border-stroke-subsection px-4 py-6 text-center">
+                  {/* muted illustration: a broom over a dashed circle, all in subtle MDS greys */}
+                  <span className="relative grid h-14 w-14 place-items-center rounded-full border border-dashed border-stroke-section bg-surface-default-l2">
+                    <Broom size={26} weight="duotone" className="text-icon-subtle" />
+                    <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full border border-stroke-subsection bg-surface-default-ground">
+                      <CalendarBlank size={11} className="text-icon-subtle" />
+                    </span>
+                  </span>
+                  <p className="mt-3 text-interface-body-m-heavy text-text-default-subtle">No cleanup rules</p>
+                  <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">Add a module to delete its old data daily.</p>
+                </div>
+              )}
+              {cleanDraft.map((r, i) => (
+                <div key={r.moduleId} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_44px] items-start border-b border-stroke-subsection py-1">
+                  <div className="pl-4 pr-1">
+                    <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(i, { moduleId: v })}
+                      options={MODULES.filter((m) => m.id === r.moduleId || !cleanDraft.some((x) => x.moduleId === m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
+                  </div>
+                  <div className="pl-4 pr-1">
+                    <Select ariaLabel="Keep data for" value={r.range ? String(r.range.days) : ''} placeholder="Select a period"
+                      onChange={(v) => setRule(i, { range: { kind: 'preset', days: Number(v) } })}
+                      options={r.range && ![7, 14, 30, 60, 90].includes(r.range.days) ? [...PERIODS, { value: String(r.range.days), label: `${r.range.days} days` }] : PERIODS} />
+                  </div>
+                  <div className="grid h-8 place-items-center"><IconBtn label="Remove module" onClick={() => setCleanDraft((rs) => rs.filter((_, j) => j !== i))}><Trash size={15} /></IconBtn></div>
+                </div>
+              ))}
+              {freeModules.length > 0 && (
+                <div className="px-1 py-1">
+                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanDraft((rs) => [...rs, { moduleId: freeModules[0].id, range: null }])}>Add module</Button>
+                </div>
+              )}
+            </div>
+          </Row>
+      </Card>
+
+      <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products.">
+        <Row label="Docuwiz reference sync" help="Push references to Docuwiz when they're published.">
+          <Toggle label="Docuwiz reference sync" checked={draft.docuwizSync} onChange={(v) => set('docuwizSync', v)} />
+        </Row>
+        {draft.docuwizSync && (
+          <Row label="Docuwiz URL" required>
+            <TextInput ariaLabel="Docuwiz URL" value={draft.docuwizUrl} onChange={(v) => set('docuwizUrl', v)} placeholder="https://docs.example.com" error={docuwizErr}
+              suffix="Last synced today at 09:42" />
+          </Row>
+        )}
+      </Card>
+
+      <SaveBar count={changed.length + (cleanChanged ? 1 : 0)} onDiscard={() => { reset(); setCleanDraft(cleanup) }}
+        onSave={() => { if (changed.length) onSave(draft); if (cleanChanged) onSaveCleanup(cleanDraft) }} disabled={invalid} />
+    </div>
+  )
+}
+
+/* ── Environment Map (+ Internal IPs) ─────────────────────────── */
+const CIDR = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}(\/([0-9]|[12]\d|3[0-2]))?$/
+const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
+const PREVIEW = 6
+
+/* Environment Map: environments and internal IPs on one page, as in the product today */
+export function EnvironmentsPage({ envs, onSaveEnvs, ips, onSaveIps }: {
+  envs: Env[]; onSaveEnvs: (v: Env[], msg: string) => void; ips: InternalIp[]; onSaveIps: (v: InternalIp[], msg: string) => void
+}) {
+  return (
+    <div className="space-y-5">
+      <EnvList envs={envs} onSave={onSaveEnvs} />
+      <IpList saved={ips} onSave={onSaveIps} />
+    </div>
+  )
+}
+
+function EnvList({ envs, onSave }: { envs: Env[]; onSave: (v: Env[], msg: string) => void }) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Record<string, boolean>>({ [envs[0]?.id]: true })
+  const [naming, setNaming] = useState<Env | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<Env | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const needle = q.trim().toLowerCase()
+  const shown = needle ? envs.filter((e) => e.name.toLowerCase().includes(needle) || e.domains.some((d) => d.host.includes(needle))) : envs
+
+  const update = (env: Env, msg: string) => onSave(envs.map((e) => (e.id === env.id ? env : e)), msg)
+  const drop = (targetId: string) => {
+    if (!dragId || dragId === targetId) return
+    const from = envs.findIndex((e) => e.id === dragId), to = envs.findIndex((e) => e.id === targetId)
+    const next = [...envs]; const [m] = next.splice(from, 1); next.splice(to, 0, m)
+    onSave(next, 'Order saved')
+  }
+
+  return (
+    <>
+      <Card title="Environments" count={envs.length} desc="Each domain belongs to one environment."
+        action={<><SearchBox placeholder="Find a domain or environment" value={q} onChange={setQ} /><Button kind="primary" icon={<Plus size={16} />} onClick={() => setNaming('new')}>New environment</Button></>}>
+        {shown.length === 0 && <p className="py-8 text-center text-interface-body-m-normal text-text-default-subdued">No environment or domain matches “{q}”.</p>}
+        {shown.map((env) => (
+          <EnvCard key={env.id} env={env} all={envs} filter={needle} open={!!needle || !!open[env.id]}
+            onToggle={() => setOpen((o) => ({ ...o, [env.id]: !o[env.id] }))}
+            onChange={update} onRename={() => setNaming(env)} onDelete={() => setDeleting(env)}
+            drag={{ dragging: dragId === env.id, over: overId === env.id && dragId !== env.id, disabled: !!needle,
+              onStart: () => setDragId(env.id), onEnd: () => { setDragId(null); setOverId(null) },
+              onOver: () => setOverId(env.id), onDrop: () => { drop(env.id); setDragId(null); setOverId(null) } }} />
+        ))}
+      </Card>
+
+      {naming && <EnvNameDialog env={naming === 'new' ? null : naming} all={envs} onClose={() => setNaming(null)}
+        onSave={(name) => {
+          if (naming === 'new') { const id = `e${Date.now()}`; onSave([...envs, { id, name, domains: [] }], `${name} created`); setOpen((o) => ({ ...o, [id]: true })) }
+          else update({ ...naming, name }, 'Environment renamed')
+          setNaming(null)
+        }} />}
+      {deleting && (
+        <Dialog title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}
+          footer={<><Button kind="ghost" onClick={() => setDeleting(null)}>Cancel</Button><Button kind="danger" icon={<Trash size={16} />} onClick={() => { onSave(envs.filter((e) => e.id !== deleting.id), `${deleting.name} deleted`); setDeleting(null) }}>Delete environment</Button></>}>
+          <p className="text-interface-body-m-normal text-text-default-subtle">
+            {deleting.domains.length ? `Its ${deleting.domains.length} domain${deleting.domains.length === 1 ? '' : 's'} will no longer map to an environment, so their traffic won't be labelled. ` : ''}This can't be undone.
+          </p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+type DragProps = { dragging: boolean; over: boolean; disabled: boolean; onStart: () => void; onEnd: () => void; onOver: () => void; onDrop: () => void }
+
+function EnvCard({ env, all, filter, open, onToggle, onChange, onRename, onDelete, drag }: {
+  env: Env; all: Env[]; filter: string; open: boolean; onToggle: () => void; onChange: (e: Env, msg: string) => void; onRename: () => void; onDelete: () => void; drag: DragProps
+}) {
+  const [adding, setAdding] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const pub = env.domains.filter((d) => d.isPublic).length
+  const matched = filter ? env.domains.filter((d) => d.host.includes(filter)) : env.domains
+  const list = filter || showAll ? matched : matched.slice(0, PREVIEW)
+  const setDomain = (id: string, p: Partial<Domain>, msg: string) => onChange({ ...env, domains: env.domains.map((d) => (d.id === id ? { ...d, ...p } : d)) }, msg)
+
+  return (
+    <section onDragOver={(e) => { if (drag.disabled) return; e.preventDefault(); drag.onOver() }} onDrop={(e) => { e.preventDefault(); drag.onDrop() }}
+      className={`transition-colors ${drag.over ? 'bg-surface-color-blue-default-subtle' : ''} ${drag.dragging ? 'opacity-50' : ''}`}>
+      <header className="group/env -ml-1.5 flex h-11 items-center gap-1">
+        <span draggable={!drag.disabled} onDragStart={drag.onStart} onDragEnd={drag.onEnd} title={drag.disabled ? 'Clear the search to reorder' : 'Drag to reorder'}
+          className={`grid h-7 w-6 place-items-center text-icon-subtle ${drag.disabled ? 'opacity-40' : 'cursor-grab active:cursor-grabbing'}`}><DotsSixVertical size={16} weight="bold" /></span>
+        <button onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <CaretRight size={14} weight="bold" className={`shrink-0 text-icon-default transition-transform ${open ? 'rotate-90' : ''}`} />
+          <span className="truncate text-interface-body-m-heavy text-text-default-regular">{env.name}</span>
+          <span className="shrink-0 text-interface-body-s-normal text-text-default-subdued">
+            {env.domains.length} domain{env.domains.length === 1 ? '' : 's'}{pub ? ` · ${pub} public` : ''}
+          </span>
+        </button>
+        <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/env:opacity-100">
+          <IconBtn label={`Add domains to ${env.name}`} onClick={() => { if (!open) onToggle(); setAdding(true) }}><Plus size={15} /></IconBtn>
+          <IconBtn label={`Rename ${env.name}`} onClick={onRename}><PencilSimple size={15} /></IconBtn>
+          <IconBtn label={`Delete ${env.name}`} onClick={onDelete}><Trash size={15} /></IconBtn>
+        </span>
+      </header>
+
+      {open && (
+        <div className="pb-2 pl-7">
+          {(adding || env.domains.length === 0) && (
+            <AddDomains env={env} all={all} autoFocus={adding} onCancel={env.domains.length ? () => setAdding(false) : undefined}
+              onAdd={(hosts, isPublic) => { onChange({ ...env, domains: [...env.domains, ...hosts.map((h) => ({ id: `${h}-${Date.now()}`, host: h, isPublic }))] }, `${hosts.length} domain${hosts.length === 1 ? '' : 's'} added to ${env.name}`); setAdding(false) }} />
+          )}
+          {list.length > 0 && (
+            /* toggle sits right before its domain, so each switch reads with the name it controls */
+            <div className="grid grid-cols-[48px_minmax(0,1fr)_64px] items-center gap-3 pb-1 text-interface-labels-xxs-normal uppercase tracking-wide text-text-default-subdued">
+              <span title="Reachable from the internet" className="text-center">Public</span><span>Domain</span><span />
+            </div>
+          )}
+          <ul className="divide-y divide-stroke-subsection">
+            {list.map((dm) => (
+              <li key={dm.id} className="group grid min-h-10 grid-cols-[48px_minmax(0,1fr)_64px] items-center gap-3 py-1">
+                <span className="flex justify-center"><MiniSwitch checked={dm.isPublic} label={`${dm.host} publicly exposed`} onChange={(v) => setDomain(dm.id, { isPublic: v }, v ? `${dm.host} marked public` : `${dm.host} marked internal`)} /></span>
+                {editId === dm.id
+                  ? <EditDomain domain={dm} env={env} all={all} onCancel={() => setEditId(null)} onSave={(host) => { setDomain(dm.id, { host }, 'Domain updated'); setEditId(null) }} />
+                  : <span className="truncate font-mono text-interface-body-s-normal text-text-default-regular" title={dm.host}><Highlight text={dm.host} q={filter} /></span>}
+                <span className="flex justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                  <IconBtn label={`Edit ${dm.host}`} onClick={() => setEditId(dm.id)}><PencilSimple size={14} /></IconBtn>
+                  <IconBtn label={`Remove ${dm.host}`} onClick={() => onChange({ ...env, domains: env.domains.filter((x) => x.id !== dm.id) }, `${dm.host} removed`)}><Trash size={14} /></IconBtn>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!filter && matched.length > PREVIEW && (
+            <button onClick={() => setShowAll((v) => !v)} className="mt-1 w-full rounded-[4px] py-1.5 text-interface-body-s-normal text-text-color-blue hover:bg-surface-hover-l1-hover">
+              {showAll ? 'Show fewer' : `Show all ${matched.length} domains`}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* Paste one or many domains; each is checked on its own */
+function AddDomains({ env, all, onAdd, onCancel, autoFocus }: { env: Env; all: Env[]; onAdd: (hosts: string[], isPublic: boolean) => void; onCancel?: () => void; autoFocus?: boolean }) {
+  const [text, setText] = useState('')
+  const [isPublic, setPublic] = useState(false)
+  const hosts = text.split(/[\s,]+/).map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')).filter(Boolean)
+  const problems = hosts.map((h) => {
+    if (!HOST.test(h)) return `${h} isn't a valid domain.`
+    const owner = all.find((e) => e.domains.some((d) => d.host === h))
+    if (owner) return owner.id === env.id ? `${h} is already in ${env.name}.` : `${h} is already in ${owner.name}. A domain can belong to one environment.`
+    if (hosts.indexOf(h) !== hosts.lastIndexOf(h)) return `${h} is listed twice.`
+    return null
+  }).filter((p, i, a): p is string => !!p && a.indexOf(p) === i)
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (hosts.length && !problems.length) onAdd([...new Set(hosts)], isPublic) }}
+      className="mb-2 rounded-[6px] border border-stroke-subsection bg-surface-default-l1 px-3 py-3">
+      <label className="mb-1 block text-interface-body-s-heavy text-text-default-subtle">{env.domains.length ? 'Add domains' : `No domains in ${env.name} yet. Add the first ones.`}</label>
+      <textarea autoFocus={autoFocus} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="api.example.com, gw.example.internal"
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } if (e.key === 'Escape') onCancel?.() }}
+        className={`w-full resize-none rounded-[4px] border bg-surface-default-l1 px-2.5 py-1.5 font-mono text-interface-body-s-normal text-text-default-regular outline-none placeholder:font-sans placeholder:text-text-default-disabled ${problems.length ? 'border-stroke-red-regular' : 'border-stroke-subsection focus:border-stroke-active focus:outline focus:outline-1 focus:outline-stroke-active'}`} />
+      <p className="mt-1 text-interface-body-s-light text-text-default-subdued">Separate with commas, spaces or new lines.</p>
+      {problems.map((p) => <p key={p} className="mt-1 flex items-center gap-1.5 text-interface-body-s-normal text-text-color-red"><Warning size={14} />{p}</p>)}
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <label className="flex cursor-pointer items-center gap-2 text-interface-body-s-normal text-text-default-subtle">
+          <input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} className="h-4 w-4 accent-[var(--color-surface-default-action)]" />
+          Publicly exposed
+        </label>
+        <span className="flex gap-2">
+          {onCancel && <Button kind="ghost" onClick={onCancel}>Cancel</Button>}
+          <Button kind="primary" type="submit" disabled={!hosts.length || !!problems.length}>{hosts.length > 1 ? `Add ${hosts.length} domains` : 'Add domain'}</Button>
+        </span>
+      </div>
+    </form>
+  )
+}
+
+function EditDomain({ domain, env, all, onSave, onCancel }: { domain: Domain; env: Env; all: Env[]; onSave: (h: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(domain.host)
+  const h = v.trim().toLowerCase()
+  const owner = all.find((e) => e.domains.some((d) => d.host === h && d.id !== domain.id))
+  const err = !HOST.test(h) ? 'Not a valid domain.' : owner ? `Already in ${owner.name === env.name ? 'this environment' : owner.name}.` : null
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!err) onSave(h) }} className="flex items-start gap-1">
+      <div className="flex-1"><TextInput ariaLabel="Domain" mono value={v} onChange={setV} error={err} /></div>
+      <IconBtn label="Save domain" onClick={() => { if (!err) onSave(h) }}><Check size={15} /></IconBtn>
+      <IconBtn label="Cancel" onClick={onCancel}><X size={15} /></IconBtn>
+    </form>
+  )
+}
+
+function EnvNameDialog({ env, all, onSave, onClose }: { env: Env | null; all: Env[]; onSave: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState(env?.name ?? '')
+  const [tried, setTried] = useState(false)
+  const err = !name.trim() ? 'Enter a name.' : all.some((e) => e.id !== env?.id && e.name.toLowerCase() === name.trim().toLowerCase()) ? 'Another environment has this name.' : null
+  const submit = () => { setTried(true); if (!err) onSave(name.trim()) }
+  return (
+    <Dialog title={env ? `Rename ${env.name}` : 'New environment'} onClose={onClose}
+      footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind="primary" onClick={submit}>{env ? 'Save' : 'Create environment'}</Button></>}>
+      <form onSubmit={(e) => { e.preventDefault(); submit() }}>
+        <Field label="Environment name" help={env ? undefined : 'You can add domains after creating it.'}>
+          <TextInput ariaLabel="Environment name" value={name} onChange={setName} placeholder="Production" error={tried ? err : null} />
+        </Field>
+      </form>
+    </Dialog>
+  )
+}
+
+function MiniSwitch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={checked} aria-label={label} title={checked ? 'Publicly exposed' : 'Internal only'} onClick={() => onChange(!checked)}
+      className={`relative h-4 w-7 rounded-full transition-colors ${checked ? 'bg-surface-default-action' : 'border border-stroke-section bg-surface-hover-l2-hover'}`}>
+      <span className={`absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-surface-default-l1 shadow-e100 transition-all ${checked ? 'left-[14px]' : 'left-0.5'}`} />
+    </button>
+  )
+}
+
+function Highlight({ text, q }: { text: string; q: string }) {
+  const i = q ? text.indexOf(q) : -1
+  if (i < 0) return <>{text}</>
+  return <>{text.slice(0, i)}<mark className="rounded-[2px] bg-surface-color-amber-default-subtle text-text-default-regular">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>
+}
+
+function IpList({ saved, onSave }: { saved: InternalIp[]; onSave: (v: InternalIp[], msg: string) => void }) {
+  const [cidr, setCidr] = useState('')
+  const [label, setLabel] = useState('')
+  const [tried, setTried] = useState(false)
+  const err = !cidr ? (tried ? 'Enter an IP or CIDR range.' : null)
+    : !CIDR.test(cidr.trim()) ? 'Use an IPv4 address or CIDR range, like 10.0.0.0/8.'
+    : saved.some((i) => i.cidr === cidr.trim()) ? 'This IP is already listed.' : null
+  const add = () => {
+    setTried(true)
+    if (!cidr || err) return
+    onSave([...saved, { id: `i${Date.now()}`, cidr: cidr.trim(), label: label.trim() }], `${cidr.trim()} added`); setCidr(''); setLabel(''); setTried(false)
+  }
+  return (
+    <Card title="Internal IPs" count={saved.length} desc="Traffic from these IPs counts as internal.">
+      <form onSubmit={(e) => { e.preventDefault(); add() }} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 py-3">
+        <TextInput ariaLabel="IP or CIDR range" mono value={cidr} onChange={setCidr} placeholder="122.2.1.2 or 10.0.0.0/8" error={err} />
+        <TextInput ariaLabel="Note" value={label} onChange={setLabel} placeholder="Note (optional)" />
+        <Button kind="primary" type="submit" icon={<Plus size={16} />}>Add</Button>
+      </form>
+      {saved.length === 0 && <p className="py-4 text-interface-body-s-light text-text-default-subdued">No internal IPs yet.</p>}
+      {saved.map((i) => (
+        <div key={i.id} className="flex items-center gap-3 py-2.5">
+          <span className="w-44 font-mono text-interface-body-s-normal text-text-default-regular">{i.cidr}</span>
+          <span className="flex-1 truncate text-interface-body-m-normal text-text-default-subtle">{i.label || '—'}</span>
+          <IconBtn label={`Remove ${i.cidr}`} onClick={() => onSave(saved.filter((x) => x.id !== i.id), `${i.cidr} removed`)}><Trash size={15} /></IconBtn>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+/* ── Partner groups ───────────────────────────────────────────── */
+type GroupDraft = Omit<PartnerGroup, 'id'> & { id?: string }
+const EMPTY_GROUP: GroupDraft = { name: '', displayName: '', description: '', isDefault: false }
+
+export function PartnersPage({ saved, onSave }: { saved: PartnerGroup[]; onSave: (v: PartnerGroup[], msg: string) => void }) {
+  const [q, setQ] = useState('')
+  const [editing, setEditing] = useState<GroupDraft | null>(null)
+  const [deleting, setDeleting] = useState<PartnerGroup | null>(null)
+  const rows = useMemo(() => saved.filter((p) => (p.name + p.displayName + p.description).toLowerCase().includes(q.toLowerCase())), [saved, q])
+  const sorted = useMemo(() => [...rows].sort((x, y) => Number(y.isDefault) - Number(x.isDefault) || x.displayName.localeCompare(y.displayName)), [rows])
+
+  const commit = (g: GroupDraft) => {
+    const id = g.id ?? `p${Date.now()}`
+    let next = g.id ? saved.map((x) => (x.id === id ? { ...g, id } : x)) : [...saved, { ...g, id }]
+    if (g.isDefault) next = next.map((x) => ({ ...x, isDefault: x.id === id })) // only one default
+    onSave(next, g.id ? `${g.displayName} updated` : `${g.displayName} created`)
+    setEditing(null)
+  }
+
+  return (
+    <>
+      <Card title="Partner groups" count={saved.length} desc="Partners in a group share access and reporting."
+        action={<><SearchBox placeholder="Search partner groups" value={q} onChange={setQ} /><Button kind="primary" icon={<Plus size={16} />} onClick={() => setEditing(EMPTY_GROUP)}>New partner group</Button></>}>
+        {sorted.map((p) => (
+          <div key={p.id} className="group grid min-h-12 grid-cols-[min(208px,38%)_minmax(0,1fr)_auto] items-center gap-8 py-2">
+            <span className="min-w-0">
+              <span className="flex items-center gap-2">
+                <span className="truncate text-interface-body-m-heavy text-text-default-regular">{p.displayName}</span>
+                {p.isDefault && <Tag tone="blue">Default</Tag>}
+              </span>
+              {p.name !== p.displayName && <span className="block truncate font-mono text-interface-body-s-normal text-text-default-subdued">{p.name}</span>}
+            </span>
+            <span className="truncate text-interface-body-m-normal text-text-default-subtle" title={p.description}>{p.description}</span>
+            <span className="flex w-16 justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+              <IconBtn label={`Edit ${p.displayName}`} onClick={() => setEditing(p)}><PencilSimple size={15} /></IconBtn>
+              {!p.isDefault && <IconBtn label={`Delete ${p.displayName}`} onClick={() => setDeleting(p)}><Trash size={15} /></IconBtn>}
+            </span>
+          </div>
+        ))}
+        {!sorted.length && <p className="py-8 text-center text-interface-body-m-normal text-text-default-subdued">No partner groups match “{q}”.</p>}
+      </Card>
+      <p className="mt-3 flex items-center gap-1.5 text-interface-body-s-light text-text-default-subdued"><Info size={14} /> The default group can't be deleted.</p>
+
+      {editing && <GroupDialog initial={editing} existing={saved} onClose={() => setEditing(null)} onSave={commit} />}
+      {deleting && (
+        <Dialog title={`Delete ${deleting.displayName}?`} onClose={() => setDeleting(null)}
+          footer={<><Button kind="ghost" onClick={() => setDeleting(null)}>Cancel</Button><Button kind="danger" icon={<Trash size={16} />} onClick={() => { onSave(saved.filter((x) => x.id !== deleting.id), `${deleting.displayName} deleted`); setDeleting(null) }}>Delete group</Button></>}>
+          <p className="text-interface-body-m-normal text-text-default-subtle">Partners in this group will no longer belong to any group. This can't be undone.</p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function GroupDialog({ initial, existing, onClose, onSave }: { initial: GroupDraft; existing: PartnerGroup[]; onClose: () => void; onSave: (g: GroupDraft) => void }) {
+  const [g, setG] = useState<GroupDraft>(initial)
+  const [tried, setTried] = useState(false)
+  const isNew = !initial.id
+  const [nameTouched, setNameTouched] = useState(!isNew)
+  const slug = (v: string) => v.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '')
+  const taken = existing.some((x) => x.id !== g.id && x.name.toLowerCase() === g.name.trim().toLowerCase())
+  const errs = {
+    displayName: !g.displayName.trim() ? 'Enter a display name.' : null,
+    name: !g.name.trim() ? 'Enter a name.' : taken ? 'Another group already uses this name.' : null,
+    description: !g.description.trim() ? 'Enter a description.' : null,
+  }
+  const show = (k: keyof typeof errs) => (tried ? errs[k] : null)
+  const submit = () => { setTried(true); if (!Object.values(errs).some(Boolean)) onSave({ ...g, name: g.name.trim(), displayName: g.displayName.trim(), description: g.description.trim() }) }
+  const wasDefault = !!initial.isDefault
+
+  return (
+    <Dialog title={isNew ? 'New partner group' : `Edit ${initial.displayName}`} onClose={onClose}
+      footer={<><Button kind="ghost" onClick={onClose}>Cancel</Button><Button kind="primary" onClick={submit}>{isNew ? 'Create group' : 'Save changes'}</Button></>}>
+      <form onSubmit={(e) => { e.preventDefault(); submit() }} className="space-y-4">
+        <Field label="Display name" help="What people see across APIwiz.">
+          <TextInput ariaLabel="Display name" value={g.displayName} placeholder="Open Banking" error={show('displayName')}
+            onChange={(v) => setG((d) => ({ ...d, displayName: v, name: nameTouched ? d.name : slug(v) }))} />
+        </Field>
+        <Field label="Name" help={isNew ? 'Unique ID, filled in from the display name.' : 'Unique ID used by APIs and policies.'}>
+          <TextInput ariaLabel="Name" mono value={g.name} placeholder="open_banking" error={show('name')}
+            onChange={(v) => { setNameTouched(true); setG((d) => ({ ...d, name: v })) }} />
+        </Field>
+        <Field label="Description">
+          <textarea aria-label="Description" rows={3} value={g.description} onChange={(e) => setG((d) => ({ ...d, description: e.target.value }))} placeholder="Who belongs in this group?"
+            className={`w-full resize-none rounded-[4px] border bg-surface-default-l1 px-2.5 py-1.5 text-interface-body-m-normal text-text-default-regular outline-none placeholder:text-text-default-disabled ${show('description') ? 'border-stroke-red-regular outline outline-1 outline-stroke-red-regular' : 'border-stroke-subsection focus:border-stroke-active focus:outline focus:outline-1 focus:outline-stroke-active'}`} />
+          {show('description') && <p className="mt-1 text-interface-body-s-light text-text-color-red">{show('description')}</p>}
+        </Field>
+        <label className={`flex items-start gap-2.5 rounded-[4px] border border-stroke-subsection p-3 ${wasDefault ? 'bg-surface-default-l2' : 'cursor-pointer hover:bg-surface-hover-l1-hover'}`}>
+          <input type="checkbox" checked={g.isDefault} disabled={wasDefault} onChange={(e) => setG((d) => ({ ...d, isDefault: e.target.checked }))} className="mt-0.5 h-4 w-4 accent-[var(--color-surface-default-action)]" />
+          <span>
+            <span className="block text-interface-body-m-heavy text-text-default-regular">Default group</span>
+            <span className="block text-interface-body-s-light text-text-default-subdued">
+              {wasDefault ? 'To change it, make another group the default.'
+                : `New partners join it. Replaces ${existing.find((x) => x.isDefault)?.displayName ?? 'the current default'}.`}
+            </span>
+          </span>
+        </label>
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  )
+}
+
+function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
+  return (
+    <div>
+      <span className="mb-1 flex items-center gap-1 text-interface-body-m-heavy text-text-default-regular">{label}<span className="text-text-color-red">*</span></span>
+      {children}
+      {help && <p className="mt-1 text-interface-body-s-light text-text-default-subdued">{help}</p>}
+    </div>
+  )
+}
+
+function Dialog({ title, children, footer, onClose }: { title: string; children: ReactNode; footer: ReactNode; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-40 grid place-items-center bg-mds-gray-900/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-[480px] rounded-[6px] border border-stroke-section bg-surface-default-l1 shadow-e300">
+        <header className="flex items-center justify-between border-b border-stroke-subsection px-4 py-3">
+          <h3 className="text-interface-titles-l-heavy text-text-default-regular">{title}</h3>
+          <IconBtn label="Close" onClick={onClose}><X size={16} /></IconBtn>
+        </header>
+        <div className="px-4 py-4">{children}</div>
+        <footer className="flex justify-end gap-2 border-t border-stroke-subsection px-4 py-3">{footer}</footer>
+      </div>
+    </div>
+  )
+}
+
+export function ProductsPage({ saved, onSave }: { saved: Product[]; onSave: (v: Product[], msg: string) => void }) {
+  const [name, setName] = useState('')
+  const [tried, setTried] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Product | null>(null)
+  const [q, setQ] = useState('')
+  const [adding, setAdding] = useState(false)
+  const shown = saved.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const dupe = (n: string, id?: string) => saved.some((p) => p.id !== id && p.name.toLowerCase() === n.trim().toLowerCase())
+  const err = !name.trim() ? (tried ? 'Enter a product name.' : null) : dupe(name) ? 'This product already exists.' : null
+  const add = () => {
+    setTried(true)
+    if (!name.trim() || err) return
+    onSave([...saved, { id: `r${Date.now()}`, name: name.trim() }], `${name.trim()} added`); setName(''); setTried(false); setAdding(false)
+  }
+  return (
+    <>
+      <Card title="Products" count={saved.length} desc="Assign APIs to these products."
+        action={<><SearchBox placeholder="Search products" value={q} onChange={setQ} /><Button kind="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)}>New product</Button></>}>
+        {(adding || saved.length === 0) && (
+          <form onSubmit={(e) => { e.preventDefault(); add() }} onKeyDown={(e) => { if (e.key === 'Escape') { setAdding(false); setName(''); setTried(false) } }}
+            className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-2 py-3">
+            <TextInput ariaLabel="Product name" value={name} onChange={setName} placeholder="Product name, like CreditCard" error={err} />
+            {saved.length > 0 && <Button kind="ghost" onClick={() => { setAdding(false); setName(''); setTried(false) }}>Cancel</Button>}
+            <Button kind="primary" type="submit">Add product</Button>
+          </form>
+        )}
+        {saved.length > 0 && shown.length === 0 && <p className="py-6 text-center text-interface-body-m-normal text-text-default-subdued">No products match “{q}”.</p>}
+        {shown.map((p) => (
+          <div key={p.id} className="group flex min-h-11 items-center gap-2 py-1.5">
+            {editId === p.id ? (
+              <RenameInline value={p.name} validate={(v) => (!v.trim() ? 'Enter a product name.' : dupe(v, p.id) ? 'This product already exists.' : null)}
+                onCancel={() => setEditId(null)} onSave={(v) => { onSave(saved.map((x) => (x.id === p.id ? { ...x, name: v } : x)), 'Product renamed'); setEditId(null) }} />
+            ) : (
+              <>
+                <Package size={16} className="shrink-0 text-icon-subtle" />
+                <span className="flex-1 truncate text-interface-body-m-normal text-text-default-regular">{p.name}</span>
+                <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                  <IconBtn label={`Rename ${p.name}`} onClick={() => setEditId(p.id)}><PencilSimple size={15} /></IconBtn>
+                  <IconBtn label={`Delete ${p.name}`} onClick={() => setDeleting(p)}><Trash size={15} /></IconBtn>
+                </span>
+              </>
+            )}
+          </div>
+        ))}
+      </Card>
+      {deleting && (
+        <Dialog title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}
+          footer={<><Button kind="ghost" onClick={() => setDeleting(null)}>Cancel</Button><Button kind="danger" icon={<Trash size={16} />} onClick={() => { onSave(saved.filter((x) => x.id !== deleting.id), `${deleting.name} deleted`); setDeleting(null) }}>Delete product</Button></>}>
+          <p className="text-interface-body-m-normal text-text-default-subtle">APIs assigned to {deleting.name} will no longer have a product. This can't be undone.</p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function RenameInline({ value, validate, onSave, onCancel }: { value: string; validate: (v: string) => string | null; onSave: (v: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(value)
+  const err = validate(v)
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!err) onSave(v.trim()) }} onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }} className="flex flex-1 items-start gap-1">
+      <div className="flex-1"><TextInput ariaLabel="Product name" value={v} onChange={setV} error={err} /></div>
+      <IconBtn label="Save name" onClick={() => { if (!err) onSave(v.trim()) }}><Check size={15} /></IconBtn>
+      <IconBtn label="Cancel" onClick={onCancel}><X size={15} /></IconBtn>
+    </form>
+  )
+}
+
+function SearchBox({ placeholder, value, onChange }: { placeholder: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex h-[27px] w-56 items-center gap-2 rounded-[4px] border border-stroke-subsection bg-surface-default-ground px-2.5 focus-within:outline focus-within:outline-1 focus-within:outline-stroke-active">
+      <MagnifyingGlass size={15} className="shrink-0 text-icon-subtle" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-interface-body-m-normal text-text-default-regular outline-none placeholder:text-text-default-disabled" />
+      {value && <button aria-label="Clear search" onClick={() => onChange('')} className="text-icon-subtle"><X size={13} /></button>}
+    </label>
+  )
+}
+
+
+/* ── Thresholds ──────────────────────────────────────────────── */
+export function ThresholdsPage({ saved, onSave }: { saved: Thresholds; onSave: (v: Thresholds) => void }) {
+  const { draft, set, changed, reset } = useDraft(saved)
+  const [k, setK] = useState(0) // remount number inputs on discard
+  return (
+    <div className="space-y-5" key={k}>
+      <Card title="Time limits" desc="How long things can run or stay idle.">
+        <Row label="Test scenario timeout" help="Stop and fail scenarios that run too long.">
+          <Toggle label="Test scenario timeout" checked={draft.scenarioTimeoutEnabled} onChange={(v) => set('scenarioTimeoutEnabled', v)} />
+        </Row>
+        {draft.scenarioTimeoutEnabled && (
+          <Row label="Stop after" flush>
+            <NumberInput ariaLabel="Scenario timeout" value={draft.scenarioTimeout} onChange={(v) => set('scenarioTimeout', v)} min={1} max={600} suffix="seconds" />
+          </Row>
+        )}
+        <Row label="Session timeout" help="Sign people out after this long idle." flush>
+          <NumberInput ariaLabel="Session timeout" value={draft.sessionTimeout} onChange={(v) => set('sessionTimeout', v)} min={5} max={1440} suffix="minutes" />
+        </Row>
+      </Card>
+
+      <SaveBar count={changed.length} onDiscard={() => { reset(); setK((x) => x + 1) }} onSave={() => onSave(draft)} />
+    </div>
+  )
+}

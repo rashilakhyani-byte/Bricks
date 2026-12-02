@@ -1,0 +1,260 @@
+import { type BtnKind, type BtnSize, btnClass } from './button'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { Popover } from '../connectors/Popover'
+import { CaretDown, Check, Copy, Eye, EyeSlash, Info, LockSimple } from '@phosphor-icons/react'
+
+/* ──────────────────────────────────────────────────────────────
+   Settings primitives — all MDS semantic tokens + text styles.
+   Card + Row mirror the existing Profile page (label left, value
+   right, header strip on top) so new pages feel native.
+   ────────────────────────────────────────────────────────────── */
+
+export function Card({ id, title, count, desc, action, children }: { id?: string; title: string; count?: number; desc?: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-4 rounded-[8px] border border-stroke-subsection bg-surface-default-ground">
+      {/* header strip like the preprod Profile card: tinted, with the description as one line of subtext */}
+      <header className="flex min-h-11 items-center justify-between gap-4 rounded-t-[8px] border-b border-stroke-subsection bg-surface-default-l2 px-4 py-2.5">
+        <div className="min-w-0">
+          <span className="flex items-center gap-2">
+            <h3 className="text-interface-titles-l-normal text-text-default-regular">{title}</h3>
+            {count !== undefined && <Tag>{count}</Tag>}
+          </span>
+          {desc && <p className="mt-1 truncate text-interface-body-s-light text-text-default-subdued" title={desc}>{desc}</p>}
+        </div>
+        {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+      </header>
+      <div className="divide-y divide-stroke-subsection px-4">{children}</div>
+    </section>
+  )
+}
+
+/* fields inside a Row use the plain row style; fields outside one (dialogs) keep the bordered box */
+const RowCtx = createContext<{ inRow: boolean; encrypted: boolean }>({ inRow: false, encrypted: false })
+
+/* label left with an info tooltip that shows on row hover, value right; dividers inset like the Profile card.
+   `flush` rows end on the field; `stack` puts the label on top and the content (e.g. a table) full width below */
+export function Row({ label, help, required, encrypted, flush, stack, children }: {
+  label: string; help?: ReactNode; required?: boolean; encrypted?: boolean; flush?: boolean; stack?: boolean; children: ReactNode
+}) {
+  const body = <RowCtx.Provider value={{ inRow: true, encrypted: !!encrypted }}>{children}</RowCtx.Provider>
+  if (stack) return (
+    <div className="group/row py-1.5 pb-3">
+      <div className="flex min-h-8 items-center gap-1 text-interface-body-m-heavy text-text-default-regular">
+        <span>{label}</span>{help && <InfoTip label={label} text={help} reveal />}
+      </div>
+      <div className="mt-1">{body}</div>
+    </div>
+  )
+  return (
+    <div className={`group/row grid grid-cols-[min(208px,38%)_minmax(0,1fr)] gap-8 py-1.5 ${flush ? '' : 'pb-2.5'}`}>
+      <div className="flex min-h-8 items-center gap-1 self-start text-interface-body-m-heavy text-text-default-regular">
+        <span>{label}{required && <span className="ml-0.5 text-text-color-red">*</span>}</span>
+        {help && <InfoTip label={label} text={help} reveal />}
+      </div>
+      <div className="min-w-0">{body}</div>
+    </div>
+  )
+}
+
+export const EncryptedTag = () => (
+  /* chip, like the grey Tag: L2 fill, subsection stroke, 3px radius */
+  <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-[3px] border border-stroke-subsection bg-surface-default-l2 px-1.5 text-interface-labels-xxs-normal text-text-default-subtle"><LockSimple size={11} />Encrypted</span>
+)
+
+/* info icon beside a label; MDS ToolTip (dark bubble, 8/12 padding, 2px radius, static white Body/M, arrow) on hover or focus */
+/* opens above by default; flips below when the scroll container's top edge would clip it */
+export function InfoTip({ text, label, reveal }: { text: ReactNode; label: string; reveal?: boolean }) {
+  const wrap = useRef<HTMLSpanElement>(null)
+  const tip = useRef<HTMLSpanElement>(null)
+  const [below, setBelow] = useState(false)
+  const place = () => {
+    const w = wrap.current, t = tip.current
+    if (!w || !t) return
+    let p = w.parentElement
+    while (p && p !== document.body && !/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) p = p.parentElement
+    const top = p && p !== document.body ? p.getBoundingClientRect().top : 0
+    setBelow(w.getBoundingClientRect().top - t.offsetHeight - 8 < top)
+  }
+  return (
+    <span ref={wrap} className="group relative inline-flex" onMouseEnter={place} onFocus={place}>
+      <button type="button" aria-label={`About ${label}`} className={`${reveal ? 'opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100' : ''} grid h-4 w-4 place-items-center rounded-full text-icon-subtle hover:text-icon-default focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active`}>
+        <Info size={14} />
+      </button>
+      <span ref={tip} role="tooltip"
+        className={`pointer-events-none invisible absolute -left-3 z-30 w-max max-w-72 rounded-[2px] bg-surface-tooltip px-3 py-2 text-interface-body-m-normal font-normal text-text-default-static opacity-0 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 ${below ? 'top-full mt-2' : 'bottom-full mb-2'}`}>
+        {text}
+        <span aria-hidden className={`absolute left-[14px] h-0 w-0 border-x-[5px] border-x-transparent ${below ? 'bottom-full border-b-[4px] border-b-surface-tooltip' : 'top-full border-t-[4px] border-t-surface-tooltip'}`} />
+      </span>
+    </span>
+  )
+}
+
+const TAG_TONE = {
+  blue: 'bg-surface-color-blue-default-subtle text-text-color-blue',
+  green: 'bg-surface-color-green-default-subtle text-text-color-success',
+  gray: 'bg-surface-default-l2 text-text-default-subtle border border-stroke-subsection',
+  amber: 'bg-surface-color-amber-default-subtle text-text-color-amber',
+  red: 'bg-surface-color-red-default-subtle text-text-color-red',
+  purple: 'bg-surface-color-purple-default-subtle text-text-color-purple',
+}
+export function Tag({ tone = 'gray', children }: { tone?: keyof typeof TAG_TONE; children: ReactNode }) {
+  return <span className={`inline-flex h-5 shrink-0 items-center rounded-[3px] px-1.5 text-interface-labels-xxs-normal ${TAG_TONE[tone]}`}>{children}</span>
+}
+
+const boxField = 'flex h-[27px] w-full items-center rounded-[4px] border border-stroke-subsection bg-surface-default-l1 focus-within:border-stroke-active focus-within:outline focus-within:outline-1 focus-within:outline-stroke-active'
+const boxError = 'flex h-[27px] w-full items-center rounded-[4px] border border-stroke-red-regular bg-surface-default-l1 outline outline-1 outline-stroke-red-regular'
+/* plain like the Profile card's values: no fill until hover, outline on focus; text lines up with the column */
+const rowField = 'flex h-8 -ml-3 w-[calc(100%+12px)] rounded-[4px] items-center hover:bg-surface-default-underground focus-within:bg-surface-default-underground focus-within:outline focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-stroke-active'
+const rowError = 'flex h-8 -ml-3 w-[calc(100%+12px)] rounded-[4px] items-center outline outline-1 -outline-offset-1 outline-stroke-red-regular'
+function useField() {
+  const { inRow, encrypted } = useContext(RowCtx)
+  return inRow
+    ? { inRow, encrypted, field: rowField, fieldError: rowError, pad: 'px-3', padL: 'pl-3' }
+    : { inRow, encrypted, field: boxField, fieldError: boxError, pad: 'px-2.5', padL: 'pl-2.5' }
+}
+
+export function TextInput({ value, onChange, placeholder, mono, suffix, error, disabled, type = 'text', ariaLabel }: {
+  value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; suffix?: ReactNode; error?: string | null; disabled?: boolean; type?: string; ariaLabel?: string
+}) {
+  const { inRow, field, fieldError, pad, padL } = useField()
+  return (
+    <div>
+      <label className={`${error ? fieldError : field} ${disabled ? 'opacity-60' : ''}`}>
+        <input value={value} type={type} disabled={disabled} aria-label={ariaLabel} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+          className={`h-full min-w-0 flex-1 bg-transparent ${pad} text-text-default-regular outline-none placeholder:text-text-default-disabled ${mono ? 'font-mono text-interface-body-s-normal' : 'text-interface-body-m-normal'}`} />
+        {suffix && <span className="shrink-0 pr-2.5 text-interface-body-s-normal text-text-default-subdued">{suffix}</span>}
+      </label>
+      {error && <p className={`mt-1 text-interface-body-s-light text-text-color-red ${inRow ? `pb-1.5 ${padL}` : ''}`}>{error}</p>}
+    </div>
+  )
+}
+
+export function NumberInput({ value, onChange, min, max, suffix, ariaLabel }: { value: number; onChange: (v: number) => void; min: number; max: number; suffix: string; ariaLabel: string }) {
+  const [text, setText] = useState(String(value))
+  const n = Number(text)
+  const err = text === '' || !Number.isFinite(n) || n < min || n > max ? `Enter a number from ${min} to ${max}.` : null
+  const { inRow } = useField()
+  return (
+    <div className={inRow ? '' : 'max-w-[220px]'}>
+      <TextInput ariaLabel={ariaLabel} value={text} suffix={suffix} error={err}
+        onChange={(v) => { const c = v.replace(/[^0-9]/g, '').slice(0, 5); setText(c); const x = Number(c); if (c !== '' && x >= min && x <= max) onChange(x) }} />
+    </div>
+  )
+}
+
+export function Select<T extends string>({ value, onChange, options, disabled, ariaLabel, placeholder }: {
+  value: T | ''; onChange: (v: T) => void; options: { value: T; label: string }[]; disabled?: boolean; ariaLabel: string; placeholder?: string
+}) {
+  const { inRow, field, padL } = useField()
+  /* in a row the dropdown hugs its value so the caret sits right after it */
+  const hug = inRow
+  const box = hug ? field.replace('flex h-8 -ml-3 w-[calc(100%+12px)]', 'inline-flex h-8 -ml-3 max-w-[calc(100%+12px)]') : field
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const current = options.find((o) => o.value === value)
+  /* custom list instead of the native <select>, so the menu always drops below the field (macOS centres native menus on the value) */
+  return (
+    <>
+      <button ref={anchor} type="button" disabled={disabled} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel}
+        className={`${box} gap-2 text-left disabled:cursor-not-allowed ${disabled ? 'opacity-60' : ''} ${padL} pr-2.5 ${open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : ''}`}>
+        <span className={`min-w-0 ${hug ? '' : 'flex-1'} truncate text-interface-body-m-normal ${current ? 'text-text-default-regular' : 'text-text-default-disabled'}`}>{current?.label ?? placeholder ?? 'Select'}</span>
+        <CaretDown size={14} className={`shrink-0 text-icon-subtle transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <Popover anchor={anchor} width="anchor" minWidth={hug ? 200 : 0} onClose={() => setOpen(false)}>
+          <ul role="listbox" aria-label={ariaLabel} className="p-1">
+            {options.map((o) => (
+              <li key={o.value}>
+                <button type="button" role="option" aria-selected={value === o.value} onClick={() => { onChange(o.value); setOpen(false); anchor.current?.focus() }}
+                  className={`flex h-8 w-full items-center gap-2 rounded-[3px] px-2 text-left text-interface-body-m-normal text-text-default-regular hover:bg-surface-hover-l1-hover ${value === o.value ? 'bg-surface-color-blue-default-subtle' : ''}`}>
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {value === o.value && <Check size={14} className="shrink-0 text-text-color-blue" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Popover>
+      )}
+    </>
+  )
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+      className="inline-flex h-8 items-center gap-2 text-interface-body-m-normal text-text-default-subtle">
+      <span className={`relative h-5 w-9 rounded-full transition-colors ${checked ? 'bg-surface-default-action' : 'bg-surface-hover-l2-hover border border-stroke-section'}`}>
+        <span className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-surface-default-l1 shadow-e100 transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
+      </span>
+      {checked ? 'On' : 'Off'}
+    </button>
+  )
+}
+
+export function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button aria-label="Copy" title="Copy" onClick={() => { navigator.clipboard?.writeText(text).catch(() => {}); setDone(true); setTimeout(() => setDone(false), 1400) }}
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">
+      {done ? <Check size={15} className="text-text-color-success" /> : <Copy size={15} />}
+    </button>
+  )
+}
+
+export function SecretInput({ value, onChange, placeholder, readOnly, ariaLabel, extra }: { value: string; onChange?: (v: string) => void; placeholder?: string; readOnly?: boolean; ariaLabel: string; extra?: ReactNode }) {
+  const [show, setShow] = useState(false)
+  const { inRow, encrypted, field, pad } = useField()
+  return (
+    <label className={`${field} ${readOnly && !inRow ? 'bg-surface-default-l2' : ''}`}>
+      <input aria-label={ariaLabel} type={show ? 'text' : 'password'} value={value} readOnly={readOnly} placeholder={placeholder} autoComplete="off"
+        onChange={(e) => onChange?.(e.target.value)}
+        className={`h-full min-w-0 flex-1 bg-transparent font-mono text-interface-body-s-normal outline-none placeholder:font-sans placeholder:text-text-default-disabled ${pad} ${readOnly && inRow ? 'text-text-default-subtle' : 'text-text-default-regular'}`} />
+      {/* read-only values in a Row show their actions only while the row is hovered or focused; the Encrypted chip sits at the far right after them */}
+      <span className={`flex shrink-0 items-center ${inRow && readOnly ? 'opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100' : ''}`}>
+        <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide' : 'Show'} className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">
+          {show ? <EyeSlash size={15} /> : <Eye size={15} />}
+        </button>
+        {value && <CopyButton text={value} />}
+        {extra}
+      </span>
+      {encrypted && <span className="pl-1.5 pr-1"><EncryptedTag /></span>}
+      <span className="w-0.5" />
+    </label>
+  )
+}
+
+/* MDS Button — classes live in ./button so connectors can share them. 'ghost' = MDS invisible. */
+export function Button({ kind = 'secondary', size = 'medium', icon, children, onClick, disabled, type = 'button' }: {
+  kind?: BtnKind | 'ghost'; size?: BtnSize; icon?: ReactNode; children: ReactNode; onClick?: () => void; disabled?: boolean; type?: 'button' | 'submit'
+}) {
+  return (
+    <button type={type} onClick={onClick} disabled={disabled} className={btnClass(kind === 'ghost' ? 'invisible' : kind, size)}>
+      {icon}{children}
+    </button>
+  )
+}
+
+/* Sticky bar shown at the bottom of a page while it has unsaved edits */
+export function SaveBar({ count, onDiscard, onSave, disabled }: { count: number; onDiscard: () => void; onSave: () => void; disabled?: boolean }) {
+  if (!count) return null
+  return (
+    <div className="sticky bottom-0 z-10 -mx-6 mt-6 flex items-center justify-between border-t border-stroke-section bg-surface-default-l1 px-6 py-2.5 shadow-e300">
+      <span className="flex items-center gap-2 text-interface-body-m-normal text-text-default-subtle">
+        <span className="h-2 w-2 rounded-full bg-surface-default-action" />
+        {count} unsaved change{count === 1 ? '' : 's'}
+      </span>
+      <span className="flex gap-2">
+        <Button kind="ghost" onClick={onDiscard}>Discard</Button>
+        <Button kind="primary" onClick={onSave} disabled={disabled}>Save changes</Button>
+      </span>
+    </div>
+  )
+}
+
+/* Simple draft/saved helper — count of changed top-level keys */
+export function useDraft<T extends Record<string, unknown>>(saved: T) {
+  const [draft, setDraft] = useState<T>(saved)
+  const changed = (Object.keys(saved) as (keyof T)[]).filter((k) => JSON.stringify(saved[k]) !== JSON.stringify(draft[k]))
+  const set = <K extends keyof T>(k: K, v: T[K]) => setDraft((d) => ({ ...d, [k]: v }))
+  return { draft, set, changed, reset: () => setDraft(saved), setDraft }
+}
