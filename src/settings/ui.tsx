@@ -250,12 +250,12 @@ export function SaveBar({ count, onDiscard, onSave, disabled }: { count: number;
   if (!count || !slot) return null
   return createPortal(
     <span className="flex items-center gap-3">
-      <span className="flex items-center gap-2 text-interface-body-m-normal text-text-default-subtle">
+      <span className="flex items-center gap-2 text-interface-body-s-light text-text-default-subdued">
         <span className="h-2 w-2 rounded-full bg-surface-default-action" />
         {count} unsaved change{count === 1 ? '' : 's'}
       </span>
       <span className="flex gap-2">
-        <Button kind="ghost" onClick={onDiscard}>Discard</Button>
+        <Button onClick={onDiscard}>Discard</Button>
         <Button kind="primary" onClick={onSave} disabled={disabled}>Save changes</Button>
       </span>
     </span>,
