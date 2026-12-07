@@ -23,7 +23,7 @@ export function Logo({ id, size = 20 }: { id: ProviderId | null; size?: number }
     : <ShieldCheck size={size} weight="duotone" className="text-text-color-blue" />
 }
 
-const inputCls = (invalid?: boolean) =>
+export const inputCls = (invalid?: boolean) =>
   `h-8 w-full rounded-none bg-surface-default-underground px-3 text-interface-body-m-normal text-text-default-regular outline-none placeholder:text-text-default-disabled focus:outline focus:outline-1 ${invalid ? 'outline outline-1 outline-stroke-red-regular' : 'focus:outline-stroke-active'}`
 
 export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSettings, onBlocked }: {
@@ -147,7 +147,7 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
 }
 
 /* ── pieces ─────────────────────────────────────────────────── */
-function Section({ title, desc, status, action, flush, children }: { title: string; desc?: string; status?: ReactNode; action?: ReactNode; flush?: boolean; children: ReactNode }) {
+export function Section({ title, desc, status, action, flush, children }: { title: string; desc?: string; status?: ReactNode; action?: ReactNode; flush?: boolean; children: ReactNode }) {
   return (
     <section className="overflow-hidden rounded-[8px] border border-stroke-section">
       <div className="flex items-center justify-between gap-3 border-b border-stroke-subsection px-4 py-3">
@@ -163,7 +163,7 @@ function Section({ title, desc, status, action, flush, children }: { title: stri
 }
 
 /* label left, field right, divider between rows (Slack connector style): the grey field fills the row height */
-function Row({ label, required, encrypted, help, error, plain, children }: { label: string; required?: boolean; encrypted?: boolean; help?: string; error?: string | null; plain?: boolean; children: ReactNode }) {
+export function Row({ label, required, encrypted, help, error, plain, children }: { label: string; required?: boolean; encrypted?: boolean; help?: string; error?: string | null; plain?: boolean; children: ReactNode }) {
   return (
     <div className={`-mx-4 grid grid-cols-[144px_minmax(0,1fr)] gap-3 border-b border-stroke-subsection last:border-b-0 ${plain ? 'items-center bg-surface-table-readonly' : 'pt-2'}`}>
       <div className={`flex flex-col justify-center pl-4 ${plain ? 'min-h-9' : 'min-h-8'}`}>

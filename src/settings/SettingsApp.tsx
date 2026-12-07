@@ -4,7 +4,7 @@ import { RAIL_TX as RAIL } from '../txlogs/rail'
 import { ALL_ITEMS, NAV, type PageId, type Store, STORE_DEFAULTS } from './data'
 import { Toast } from './Toast'
 import { TOAST_MS } from './toastConfig'
-import { EnvironmentsPage, PartnersPage, PlaceholderPage, ProductsPage, ProfilePage, ThresholdsPage, WorkspacePage } from './pages'
+import { ApiKeyPage, EnvironmentsPage, PartnersPage, PlaceholderPage, ProductsPage, ProfilePage, WorkspacePage } from './pages'
 
 /* ──────────────────────────────────────────────────────────────
    Settings — Profile page from preprod plus the items moving out
@@ -37,7 +37,7 @@ export function SettingsApp() {
       case 'environments': return <EnvironmentsPage envs={store.envs} onSaveEnvs={(v, msg) => save('envs', v, msg)} ips={store.ips} onSaveIps={(v, msg) => save('ips', v, msg)} />
       case 'partners': return <PartnersPage saved={store.partners} onSave={(v, msg) => save('partners', v, msg)} />
       case 'products': return <ProductsPage saved={store.products} onSave={(v, msg) => save('products', v, msg)} />
-      case 'thresholds': return <ThresholdsPage saved={store.thresholds} onSave={(v) => save('thresholds', v, 'Thresholds saved')} />
+      case 'apikey': return <ApiKeyPage />
       default: return <PlaceholderPage label={item.label} />
     }
   })()

@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { BookOpen, Briefcase, CheckCircle, MagnifyingGlass, MoonStars, PlugsConnected, X } from '@phosphor-icons/react'
 import { RAIL_TX as RAIL } from '../txlogs/rail'
-import { CATEGORIES, CONNECTORS, type CategoryId, type Connector, TONE } from './data'
+import { CATEGORIES, CONNECTORS, type CategoryId, type Connector, LLM_PROVIDERS, type LlmProviderId, TONE } from './data'
 import { BRAND_LOGOS } from './brandLogos'
-import { type OpenAiConn, OpenAiPanel } from './OpenAiPanel'
+import { type LlmConn, LlmPanel } from './LlmPanel'
 import { IdentityPanel, Logo } from './IdentityPanel'
 import { SSO_DEFAULTS, type SsoConnection, type SsoSettings, providerName } from './identity'
 import { btnClass } from '../settings/button'
@@ -25,9 +25,9 @@ export function ConnectorsApp() {
     return (CATEGORIES.some((c) => c.id === h) ? h : 'source') as CategoryId
   })
   const [query, setQuery] = useState('')
-  const [panel, setPanel] = useState<'openai' | 'sso' | null>(null)
+  const [panel, setPanel] = useState<LlmProviderId | 'sso' | null>(null)
   const panelOpen = panel !== null
-  const [openai, setOpenai] = useState<OpenAiConn>(null)
+  const [llm, setLlm] = useState<Partial<Record<LlmProviderId, LlmConn>>>({})
   const [sso, setSso] = useState<SsoConnection>(null)
   const [ssoSettings, setSsoSettings] = useState<SsoSettings>(SSO_DEFAULTS)
   const [toast, setToast] = useState<string | null>(null)
@@ -67,7 +67,8 @@ export function ConnectorsApp() {
   /* searching can hide sections; re-check which one is in view */
   useEffect(() => { spy() }, [query]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = (c: Connector) => { if (c.id === 'openai' || c.id === 'sso') setPanel(c.id) }
+  const isLlm = (id: string): id is LlmProviderId => id in LLM_PROVIDERS
+  const open = (c: Connector) => { if (isLlm(c.id) || c.id === 'sso') setPanel(c.id as LlmProviderId | 'sso') }
 
   return (
     <div className="flex h-screen w-full flex-col bg-surface-default-ground font-sans text-text-default-regular">
@@ -127,7 +128,7 @@ export function ConnectorsApp() {
                     <p className="mt-1 text-interface-body-m-normal font-normal text-text-default-subtle">{sec.desc}</p>
                     <div className={`mt-4 grid gap-4 ${panelOpen ? 'grid-cols-[repeat(auto-fill,minmax(240px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(260px,1fr))]'}`}>
                       {sec.cards.map((c) => (
-                        <ConnectorCard key={c.id} c={c} active={panel === c.id} connected={(c.id === 'openai' && !!openai) || (c.id === 'sso' && !!sso)}
+                        <ConnectorCard key={c.id} c={c} active={panel === c.id} connected={(isLlm(c.id) && !!llm[c.id]) || (c.id === 'sso' && !!sso)}
                           subtitle={c.id === 'sso' && sso ? <span className="flex items-center gap-1.5"><Logo id={sso.provider} size={14} />{providerName(sso.provider)}</span> : undefined} onAction={() => open(c)} />
                       ))}
                     </div>
@@ -142,8 +143,9 @@ export function ConnectorsApp() {
                 onSaveConn={(c, msg) => { setSso(c); notify(msg) }} onSaveSettings={(v, msg) => { setSsoSettings(v); notify(msg) }}
                 onBlocked={(msg) => notify(msg, 'negative')} />
             )}
-            {panel === 'openai' && (
-              <OpenAiPanel saved={openai} onClose={() => setPanel(null)} onSave={(c, msg) => { setOpenai(c); setToast(msg) }} />
+            {panel && panel !== 'sso' && (
+              <LlmPanel key={panel} provider={panel} saved={llm[panel] ?? null} onClose={() => setPanel(null)}
+                onSave={(c, msg) => { setLlm((x) => ({ ...x, [panel]: c })); notify(msg) }} />
             )}
           </div>
         </div>

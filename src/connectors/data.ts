@@ -21,13 +21,41 @@ export const TONE: Record<Tone, string> = {
   seafoam: 'text-text-color-seafoam', orange: 'text-text-color-orange', cyan: 'text-text-color-cyan', success: 'text-text-color-success',
 }
 
-/* OpenAI models offered in the LLM connector */
-export const OPENAI_MODELS = [
-  { value: 'gpt-4.1', label: 'GPT-4.1' },
-  { value: 'gpt-4.1-mini', label: 'GPT-4.1 mini' },
-  { value: 'gpt-4o', label: 'GPT-4o' },
-  { value: 'gpt-4o-mini', label: 'GPT-4o mini' },
-]
+/* LLM providers: each has an API key plus its own fields */
+type Opt = { value: string; label: string }
+export type LlmField = { id: string; label: string; kind: 'select' | 'text'; options?: Opt[]; placeholder?: string; help?: string; mono?: boolean; pattern?: { re: RegExp; error: string } }
+export type LlmProvider = { name: string; keyRe: RegExp; keyError: string; keyPlaceholder: string; keyHelp: string; fields: LlmField[] }
+export type LlmProviderId = 'openai' | 'anthropic' | 'foundry'
+export const LLM_PROVIDERS: Record<LlmProviderId, LlmProvider> = {
+  openai: {
+    name: 'OpenAI', keyRe: /^sk-[A-Za-z0-9_-]{12,}$/, keyError: 'OpenAI keys start with “sk-”.', keyPlaceholder: 'sk-…',
+    keyHelp: 'Create a key at platform.openai.com › API keys.',
+    fields: [{ id: 'model', label: 'Model', kind: 'select', options: [
+      { value: 'gpt-4.1', label: 'GPT-4.1' }, { value: 'gpt-4.1-mini', label: 'GPT-4.1 mini' }, { value: 'gpt-4o', label: 'GPT-4o' }, { value: 'gpt-4o-mini', label: 'GPT-4o mini' },
+    ] }],
+  },
+  anthropic: {
+    name: 'Anthropic', keyRe: /^sk-ant-[A-Za-z0-9_-]{12,}$/, keyError: 'Anthropic keys start with “sk-ant-”.', keyPlaceholder: 'sk-ant-…',
+    keyHelp: 'Create a key at console.anthropic.com › API keys.',
+    fields: [{ id: 'model', label: 'Model', kind: 'select', options: [
+      { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' }, { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+    ] }],
+  },
+  foundry: {
+    name: 'Microsoft Foundry', keyRe: /^[A-Za-z0-9]{32,}$/, keyError: 'Foundry keys are at least 32 letters and numbers.', keyPlaceholder: 'Paste the API key',
+    keyHelp: 'Find these on your Foundry resource › Keys and Endpoint.',
+    fields: [
+      { id: 'model', label: 'Model', kind: 'select', options: [
+        { value: 'gpt-4.1', label: 'GPT-4.1' }, { value: 'gpt-4o', label: 'GPT-4o' }, { value: 'gpt-4o-mini', label: 'GPT-4o mini' }, { value: 'o3-mini', label: 'o3-mini' },
+      ] },
+      { id: 'endpoint', label: 'Endpoint', kind: 'text', mono: true, placeholder: 'https://my-resource.openai.azure.com', help: 'The endpoint URL of your Foundry resource.',
+        pattern: { re: /^https:\/\/\S+$/, error: 'Enter a full URL, starting with https://' } },
+      { id: 'deployment', label: 'Deployment', kind: 'text', mono: true, placeholder: 'e.g. gpt-4o-prod', help: 'The deployment name you gave the model in Foundry.' },
+      { id: 'apiVersion', label: 'API Version', kind: 'text', mono: true, placeholder: 'e.g. 2024-10-21',
+        pattern: { re: /^\d{4}-\d{2}-\d{2}(-preview)?$/, error: 'Use a date like 2024-10-21.' } },
+    ],
+  },
+}
 
 export const CATEGORIES = [
   { id: 'source', label: 'SCM', desc: 'Repositories that hold your specs and proxies.' },
@@ -75,7 +103,9 @@ export const CONNECTORS: Record<CategoryId, Connector[]> = {
     { id: 'kafka', name: 'Kafka', desc: 'Stream API events and logs through your Kafka topics', icon: Queue, tone: 'purple', cta: 'Connect' },
   ],
   llm: [
-    { id: 'openai', name: 'OpenAI', desc: 'Powers spec generation, AI Assist and test suggestions', icon: Sparkle, tone: 'purple', cta: 'Connect' },
+    { id: 'openai', name: 'OpenAI', desc: 'Use GPT models for APIwiz AI features', icon: Sparkle, tone: 'purple', cta: 'Connect' },
+    { id: 'anthropic', name: 'Anthropic', desc: 'Use Claude models for APIwiz AI features', icon: Sparkle, tone: 'orange', cta: 'Connect' },
+    { id: 'foundry', name: 'Microsoft Foundry', desc: 'Use models deployed in your Azure Foundry resource', icon: Sparkle, tone: 'blue', cta: 'Connect' },
   ],
   database: [
     { id: 'redis', name: 'Redis', desc: 'Cache API data and sessions in Redis', icon: Database, tone: 'red', cta: 'Connect' },

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  ArrowClockwise, ArrowRight, Broom, CalendarBlank, CaretRight, Check, CheckCircle, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
+  ArrowClockwise, Broom, CalendarBlank, CaretRight, Check, CheckCircle, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
   Trash, Warning, X,
 } from '@phosphor-icons/react'
 import { MODULES, moduleLabel } from '../connectors/data'
 import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
-  type BlockedApi, CLIENT_ID, CLIENT_SECRET, type Domain, type Env, ENVIRONMENTS, type InternalIp, type PartnerGroup, type Product, type Thresholds, type WorkspaceConfig,
+  type BlockedApi, CLIENT_ID, CLIENT_SECRET, type Domain, type Env, ENVIRONMENTS, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
 import { Button, Card, CopyButton, NumberInput, Row, SaveBar, SecretInput, Select, Tag, TextInput, Toggle, useDraft } from './ui'
 
@@ -62,14 +62,15 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const setRule = (i: number, patch: Partial<CleanupRule>) => setCleanDraft((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const freeModules = MODULES.filter((m) => !cleanDraft.some((r) => r.moduleId === m.id))
   const headerErr = !draft.analyticsHeader.trim() ? 'Enter a header name.' : !/^[A-Za-z0-9-]+$/.test(draft.analyticsHeader) ? 'Use letters, numbers and hyphens only.' : null
-  const [regen, setRegen] = useState<'idle' | 'confirm' | 'done'>('idle')
   const pathErr = (p: string) => (!p.trim() ? 'Enter a path.' : !p.startsWith('/') ? 'Paths start with “/”.' : null)
   const docuwizErr = draft.docuwizSync && !/^https?:\/\/.+/.test(draft.docuwizUrl) ? 'Enter a full URL, starting with https://' : null
-  const invalid = !!headerErr || draft.blocked.some((b) => pathErr(b.path)) || !!docuwizErr || cleanDraft.some((r) => !r.range)
+  const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
+  const invalid = !!headerErr || !!alertErr || draft.blocked.some((b) => pathErr(b.path)) || !!docuwizErr || cleanDraft.some((r) => !r.range)
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
+  const [k, setK] = useState(0) // remount number inputs on discard
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" key={k}>
       <Card id="ws-general" title="General" desc="How APIwiz reads your APIs.">
         <Row label="App analytics header" required flush help={<>
           The request header that names the calling app. API Insights groups traffic by its value.
@@ -81,48 +82,41 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         <Row label="Allow tagging" help="Let people tag APIs, specs and resources. Off hides tags but keeps them.">
           <Toggle label="Allow tagging" checked={draft.taggingAllowed} onChange={(v) => set('taggingAllowed', v)} />
         </Row>
-        <Row label="AI features" help="AI features use the language model set up in Connectors.">
-          <a href="connectors.html#llm" className="inline-flex h-8 items-center gap-1 text-interface-body-m-normal text-text-color-blue hover:underline">
-            Manage in Connectors <ArrowRight size={14} />
-          </a>
+      </Card>
+
+      <Card id="ws-security" title="Security" desc="Sign-in checks and idle sign-out.">
+        <Row label="Two-factor authentication" help="Everyone enters a one-time code after their password.">
+          <Toggle label="Two-factor authentication" checked={draft.twoFactor} onChange={(v) => set('twoFactor', v)} />
+        </Row>
+        {draft.twoFactor && (<>
+          <Row label="Time limit" help="How long a code stays valid." flush>
+            <NumberInput ariaLabel="OTP time limit" value={draft.otpTimeLimit} onChange={(v) => set('otpTimeLimit', v)} min={1} max={30} suffix="minutes" />
+          </Row>
+          <Row label="OTP length" help="Digits in each code." flush>
+            <NumberInput ariaLabel="OTP length" value={draft.otpLength} onChange={(v) => set('otpLength', v)} min={4} max={10} suffix="digits" />
+          </Row>
+          <Row label="OTP retry count" help="Wrong codes allowed before sign-in is blocked." flush>
+            <NumberInput ariaLabel="OTP retry count" value={draft.otpRetryCount} onChange={(v) => set('otpRetryCount', v)} min={1} max={10} suffix="attempts" />
+          </Row>
+        </>)}
+        <Row label="Session timeout" help="Sign people out after this long idle." flush>
+          <NumberInput ariaLabel="Session timeout" value={draft.sessionTimeout} onChange={(v) => set('sessionTimeout', v)} min={5} max={1440} suffix="minutes" />
         </Row>
       </Card>
 
-      <Card id="ws-security" title="Security" desc="Sign-in and API credentials.">
-        <Row label="Two-factor authentication" help="Everyone must enter a second code when they sign in.">
-          <Toggle label="Two-factor authentication" checked={draft.twoFactor} onChange={(v) => set('twoFactor', v)} />
+      <Card id="ws-auth" title="Auth configuration" desc="Password rules and sessions.">
+        <Row label="Password expiry" required help="People must change their password after this long." flush>
+          <NumberInput ariaLabel="Password expiry" value={draft.passwordExpiry} onChange={(v) => set('passwordExpiry', v)} min={1} max={365} suffix="days" />
         </Row>
-        {draft.twoFactor && (
-          <Row label="Second-factor method" flush>
-            <Select ariaLabel="Second-factor method" value={draft.twoFactorMethod} onChange={(v) => set('twoFactorMethod', v)}
-              options={[{ value: 'app', label: 'Authenticator app' }, { value: 'email', label: 'Code by email' }]} />
-          </Row>
-        )}
-        <Row label="Client ID" help="Identifies this workspace when another system calls APIwiz." flush>
-          <div className="-ml-3 flex h-8 w-[calc(100%+12px)] items-center rounded-[4px] pl-3 pr-1 hover:bg-surface-default-underground">
-            <span className="flex-1 truncate font-mono text-interface-body-s-normal text-text-default-subtle">{CLIENT_ID}</span>
-            <span className="flex opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"><CopyButton text={CLIENT_ID} /></span>
-          </div>
+        <Row label="Password expiry alert" required help="Warn people this many days before it expires." flush>
+          <NumberInput ariaLabel="Password expiry alert" value={draft.passwordExpiryAlert} onChange={(v) => set('passwordExpiryAlert', v)} min={1} max={90} suffix="days before" />
+          {alertErr && <p className="mt-1 pb-1.5 pl-3 text-interface-body-s-light text-text-color-red">{alertErr}</p>}
         </Row>
-        <Row label="Client secret" encrypted help="Keep it private. Regenerating it stops the old secret working at once." flush={regen === 'idle'}>
-          <SecretInput ariaLabel="Client secret" readOnly value={regen === 'done' ? 'sk_live_9Tm2Rk8Pq4Ld6Wf1Zx3Hv7Ja' : CLIENT_SECRET}
-            extra={<button type="button" onClick={() => setRegen('confirm')} aria-label="Regenerate secret" title="Regenerate secret"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover"><ArrowClockwise size={15} /></button>} />
-          {regen === 'confirm' && (
-            <div className="mt-2 mr-4 flex items-start gap-2 rounded-[4px] border border-stroke-red-subtle bg-surface-color-red-default-subtle p-2.5">
-              <Warning size={16} className="mt-0.5 shrink-0 text-text-color-red" />
-              <div className="flex-1">
-                <p className="text-interface-body-s-normal text-text-default-regular">Regenerate the client secret? Systems using the current one stop working until you update them.</p>
-                <div className="mt-2 flex gap-2">
-                  <Button kind="danger" onClick={() => setRegen('done')}>Regenerate</Button>
-                  <Button kind="ghost" onClick={() => setRegen('idle')}>Cancel</Button>
-                </div>
-              </div>
-            </div>
-          )}
-          {regen === 'done' && (
-            <p className="mt-1.5 flex items-center gap-1.5 pl-3 text-interface-body-s-normal text-text-color-success"><CheckCircle size={14} weight="fill" /> New secret created. Copy it now and update your systems.</p>
-          )}
+        <Row label="Password max retries" required help="Wrong passwords allowed before the account locks." flush>
+          <NumberInput ariaLabel="Password max retries" value={draft.passwordMaxRetries} onChange={(v) => set('passwordMaxRetries', v)} min={1} max={20} suffix="attempts" />
+        </Row>
+        <Row label="Multiple user sessions" help="Let one person stay signed in on several devices.">
+          <Toggle label="Multiple user sessions" checked={draft.multipleSessions} onChange={(v) => set('multipleSessions', v)} />
         </Row>
       </Card>
 
@@ -203,7 +197,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         )}
       </Card>
 
-      <SaveBar count={changed.length + (cleanChanged ? 1 : 0)} onDiscard={() => { reset(); setCleanDraft(cleanup) }}
+      <SaveBar count={changed.length + (cleanChanged ? 1 : 0)} onDiscard={() => { reset(); setCleanDraft(cleanup); setK((x) => x + 1) }}
         onSave={() => { if (changed.length) onSave(draft); if (cleanChanged) onSaveCleanup(cleanDraft) }} disabled={invalid} />
     </div>
   )
@@ -667,28 +661,39 @@ function SearchBox({ placeholder, value, onChange }: { placeholder: string; valu
   )
 }
 
-
-/* ── Thresholds ──────────────────────────────────────────────── */
-export function ThresholdsPage({ saved, onSave }: { saved: Thresholds; onSave: (v: Thresholds) => void }) {
-  const { draft, set, changed, reset } = useDraft(saved)
-  const [k, setK] = useState(0) // remount number inputs on discard
+/* ── API Key (client credentials moved out of Workspace Config) ── */
+export function ApiKeyPage() {
+  const [regen, setRegen] = useState<'idle' | 'confirm' | 'done'>('idle')
   return (
-    <div className="space-y-5" key={k}>
-      <Card title="Time limits" desc="How long things can run or stay idle.">
-        <Row label="Test scenario timeout" help="Stop and fail scenarios that run too long.">
-          <Toggle label="Test scenario timeout" checked={draft.scenarioTimeoutEnabled} onChange={(v) => set('scenarioTimeoutEnabled', v)} />
+    <div className="space-y-5">
+      <Card title="Client credentials" desc="Other systems use these to call APIwiz.">
+        <Row label="Client ID" help="Identifies this workspace when another system calls APIwiz." flush>
+          <div className="-ml-3 flex h-8 w-[calc(100%+12px)] items-center rounded-[4px] pl-3 pr-1 hover:bg-surface-default-underground">
+            <span className="flex-1 truncate font-mono text-interface-body-s-normal text-text-default-subtle">{CLIENT_ID}</span>
+            <span className="flex opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"><CopyButton text={CLIENT_ID} /></span>
+          </div>
         </Row>
-        {draft.scenarioTimeoutEnabled && (
-          <Row label="Stop after" flush>
-            <NumberInput ariaLabel="Scenario timeout" value={draft.scenarioTimeout} onChange={(v) => set('scenarioTimeout', v)} min={1} max={600} suffix="seconds" />
-          </Row>
-        )}
-        <Row label="Session timeout" help="Sign people out after this long idle." flush>
-          <NumberInput ariaLabel="Session timeout" value={draft.sessionTimeout} onChange={(v) => set('sessionTimeout', v)} min={5} max={1440} suffix="minutes" />
+        <Row label="Client secret" encrypted help="Keep it private. Regenerating it stops the old secret working at once." flush={regen === 'idle'}>
+          <SecretInput ariaLabel="Client secret" readOnly value={regen === 'done' ? 'sk_live_9Tm2Rk8Pq4Ld6Wf1Zx3Hv7Ja' : CLIENT_SECRET}
+            extra={<button type="button" onClick={() => setRegen('confirm')} aria-label="Regenerate secret" title="Regenerate secret"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover"><ArrowClockwise size={15} /></button>} />
+          {regen === 'confirm' && (
+            <div className="mt-2 mr-4 flex items-start gap-2 rounded-[4px] border border-stroke-red-subtle bg-surface-color-red-default-subtle p-2.5">
+              <Warning size={16} className="mt-0.5 shrink-0 text-text-color-red" />
+              <div className="flex-1">
+                <p className="text-interface-body-s-normal text-text-default-regular">Regenerate the client secret? Systems using the current one stop working until you update them.</p>
+                <div className="mt-2 flex gap-2">
+                  <Button kind="danger" onClick={() => setRegen('done')}>Regenerate</Button>
+                  <Button kind="ghost" onClick={() => setRegen('idle')}>Cancel</Button>
+                </div>
+              </div>
+            </div>
+          )}
+          {regen === 'done' && (
+            <p className="mt-1.5 flex items-center gap-1.5 pl-3 text-interface-body-s-normal text-text-color-success"><CheckCircle size={14} weight="fill" /> New secret created. Copy it now and update your systems.</p>
+          )}
         </Row>
       </Card>
-
-      <SaveBar count={changed.length} onDiscard={() => { reset(); setK((x) => x + 1) }} onSave={() => onSave(draft)} />
     </div>
   )
 }
