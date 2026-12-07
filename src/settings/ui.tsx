@@ -1,5 +1,6 @@
 import { type BtnKind, type BtnSize, btnClass } from './button'
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Popover } from '../connectors/Popover'
 import { CaretDown, Check, Copy, Eye, EyeSlash, Info, LockSimple } from '@phosphor-icons/react'
 
@@ -33,8 +34,8 @@ const RowCtx = createContext<{ inRow: boolean; encrypted: boolean }>({ inRow: fa
 
 /* label left with an info tooltip that shows on row hover, value right; dividers inset like the Profile card.
    `flush` rows end on the field; `stack` puts the label on top and the content (e.g. a table) full width below */
-export function Row({ label, help, required, encrypted, flush, stack, children }: {
-  label: string; help?: ReactNode; required?: boolean; encrypted?: boolean; flush?: boolean; stack?: boolean; children: ReactNode
+export function Row({ label, help, required, encrypted, flush, stack, indent, children }: {
+  label: string; help?: ReactNode; required?: boolean; encrypted?: boolean; flush?: boolean; stack?: boolean; indent?: boolean; children: ReactNode
 }) {
   const body = <RowCtx.Provider value={{ inRow: true, encrypted: !!encrypted }}>{children}</RowCtx.Provider>
   if (stack) return (
@@ -46,13 +47,21 @@ export function Row({ label, help, required, encrypted, flush, stack, children }
     </div>
   )
   return (
-    <div className={`group/row grid grid-cols-[min(208px,38%)_minmax(0,1fr)] gap-8 py-1.5 ${flush ? '' : 'pb-2.5'}`}>
-      <div className="flex min-h-8 items-center gap-1 self-start text-interface-body-m-heavy text-text-default-regular">
+    <div className={`group/row grid gap-8 py-1.5 ${indent ? 'grid-cols-[calc(min(208px,38%)-20px)_minmax(0,1fr)]' : 'grid-cols-[min(208px,38%)_minmax(0,1fr)]'} ${flush ? '' : 'pb-2.5'}`}>
+      <div className={`flex min-h-8 items-center gap-1 self-start text-text-default-regular ${indent ? 'text-interface-body-m-normal' : 'text-interface-body-m-heavy'}`}>
         <span>{label}{required && <span className="ml-0.5 text-text-color-red">*</span>}</span>
         {help && <InfoTip label={label} text={help} reveal />}
       </div>
       <div className="min-w-0">{body}</div>
     </div>
+  )
+}
+
+/* child settings of the row above (e.g. OTP fields under Two-factor): indented 20px on a guide line,
+   value column stays aligned with the other rows (pair with <Row indent>) */
+export function SubRows({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative mb-2 ml-1.5 divide-y divide-stroke-subsection border-l border-stroke-section pl-[13px]">{children}</div>
   )
 }
 
@@ -234,11 +243,13 @@ export function Button({ kind = 'secondary', size = 'medium', icon, children, on
   )
 }
 
-/* Sticky bar shown at the bottom of a page while it has unsaved edits */
+/* Unsaved-changes actions, shown at the top right of the page header (portal into #page-actions) */
 export function SaveBar({ count, onDiscard, onSave, disabled }: { count: number; onDiscard: () => void; onSave: () => void; disabled?: boolean }) {
-  if (!count) return null
-  return (
-    <div className="sticky bottom-0 z-10 -mx-6 mt-6 flex items-center justify-between border-t border-stroke-section bg-surface-default-l1 px-6 py-2.5 shadow-e300">
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => { setSlot(document.getElementById('page-actions')) }, [])
+  if (!count || !slot) return null
+  return createPortal(
+    <span className="flex items-center gap-3">
       <span className="flex items-center gap-2 text-interface-body-m-normal text-text-default-subtle">
         <span className="h-2 w-2 rounded-full bg-surface-default-action" />
         {count} unsaved change{count === 1 ? '' : 's'}
@@ -247,7 +258,8 @@ export function SaveBar({ count, onDiscard, onSave, disabled }: { count: number;
         <Button kind="ghost" onClick={onDiscard}>Discard</Button>
         <Button kind="primary" onClick={onSave} disabled={disabled}>Save changes</Button>
       </span>
-    </div>
+    </span>,
+    slot,
   )
 }
 

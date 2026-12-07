@@ -8,7 +8,7 @@ import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
   type BlockedApi, CLIENT_ID, CLIENT_SECRET, type Domain, type Env, ENVIRONMENTS, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
-import { Button, Card, CopyButton, NumberInput, Row, SaveBar, SecretInput, Select, Tag, TextInput, Toggle, useDraft } from './ui'
+import { Button, Card, CopyButton, NumberInput, Row, SaveBar, SecretInput, Select, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
 /* ── Profile (unchanged from preprod) ─────────────────────────── */
 export function ProfilePage() {
@@ -85,20 +85,23 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       </Card>
 
       <Card id="ws-security" title="Security" desc="Sign-in checks and idle sign-out.">
-        <Row label="Two-factor authentication" help="Everyone enters a one-time code after their password.">
+        {/* the OTP settings hang off the toggle: one block (no divider after the toggle), indented on a guide line */}
+        <div>
+        <Row label="Two-factor authentication" help="Everyone enters a one-time code after their password." flush={draft.twoFactor}>
           <Toggle label="Two-factor authentication" checked={draft.twoFactor} onChange={(v) => set('twoFactor', v)} />
         </Row>
-        {draft.twoFactor && (<>
-          <Row label="Time limit" help="How long a code stays valid." flush>
+        {draft.twoFactor && (<SubRows>
+          <Row indent label="Time limit" help="How long a code stays valid." flush>
             <NumberInput ariaLabel="OTP time limit" value={draft.otpTimeLimit} onChange={(v) => set('otpTimeLimit', v)} min={1} max={30} suffix="minutes" />
           </Row>
-          <Row label="OTP length" help="Digits in each code." flush>
+          <Row indent label="OTP length" help="Digits in each code." flush>
             <NumberInput ariaLabel="OTP length" value={draft.otpLength} onChange={(v) => set('otpLength', v)} min={4} max={10} suffix="digits" />
           </Row>
-          <Row label="OTP retry count" help="Wrong codes allowed before sign-in is blocked." flush>
+          <Row indent label="OTP retry count" help="Wrong codes allowed before sign-in is blocked." flush>
             <NumberInput ariaLabel="OTP retry count" value={draft.otpRetryCount} onChange={(v) => set('otpRetryCount', v)} min={1} max={10} suffix="attempts" />
           </Row>
-        </>)}
+        </SubRows>)}
+        </div>
         <Row label="Session timeout" help="Sign people out after this long idle." flush>
           <NumberInput ariaLabel="Session timeout" value={draft.sessionTimeout} onChange={(v) => set('sessionTimeout', v)} min={5} max={1440} suffix="minutes" />
         </Row>

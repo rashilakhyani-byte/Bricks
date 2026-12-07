@@ -105,11 +105,13 @@ export function SettingsApp() {
         {/* page */}
         <div className="flex min-w-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-h-12 shrink-0 flex-col justify-center border-b border-stroke-section bg-surface-default-l1 px-4 py-2.5">
-              <div className="flex items-center justify-between gap-3">
+            <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-stroke-section bg-surface-default-l1 px-4 py-2.5">
+              <div className="min-w-0">
                 <h2 className="text-interface-titles-l-normal text-text-default-regular">{item.label}</h2>
+                {item.desc && <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">{item.desc}</p>}
               </div>
-              {item.desc && <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">{item.desc}</p>}
+              {/* pages portal their Discard / Save changes here */}
+              <div id="page-actions" className="flex shrink-0 items-center" />
             </div>
             <main className="min-h-0 flex-1 overflow-y-auto bg-surface-default-underground">
               <div className="mx-auto max-w-[840px] px-6 pt-6">
