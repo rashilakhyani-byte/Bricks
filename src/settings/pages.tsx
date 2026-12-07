@@ -79,8 +79,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         </>}>
           <TextInput ariaLabel="App analytics header" mono value={draft.analyticsHeader} onChange={(v) => set('analyticsHeader', v.trim())} placeholder="x-app-id" error={headerErr} />
         </Row>
-        <Row label="Allow tagging" help="Let people tag APIs, specs and resources. Off hides tags but keeps them.">
-          <Toggle label="Allow tagging" checked={draft.taggingAllowed} onChange={(v) => set('taggingAllowed', v)} />
+        <Row label="Allow email plus addressing" help="Let people register with emails that contain a plus tag, like alex+xyz123@domain.com.">
+          <Toggle label="Allow email plus addressing" checked={draft.plusAddressing} onChange={(v) => set('plusAddressing', v)} />
         </Row>
       </Card>
 

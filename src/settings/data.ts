@@ -43,7 +43,7 @@ export const ProfileIcon = IdentificationBadge
 /* ── Workspace Config ─────────────────────────────────────────── */
 export type WorkspaceConfig = {
   analyticsHeader: string
-  taggingAllowed: boolean
+  plusAddressing: boolean
   /* cards that moved out of Connectors › APIwiz Integration */
   twoFactor: boolean
   otpTimeLimit: number
@@ -62,7 +62,7 @@ export type WorkspaceConfig = {
 export type BlockedApi = { id: string; method: string; path: string; env: string }
 export const WORKSPACE_DEFAULTS: WorkspaceConfig = {
   analyticsHeader: 'x-apiwiz-app-id',
-  taggingAllowed: true,
+  plusAddressing: true,
   twoFactor: false,
   otpTimeLimit: 5,
   otpLength: 6,
