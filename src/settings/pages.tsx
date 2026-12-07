@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowClockwise, Broom, CalendarBlank, CaretRight, Check, CheckCircle, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
+  Broom, CalendarBlank, CaretDown, CaretRight, Check, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
   Trash, Warning, X,
 } from '@phosphor-icons/react'
 import { MODULES, moduleLabel } from '../connectors/data'
+import { Popover } from '../connectors/Popover'
 import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
-  type BlockedApi, CLIENT_ID, CLIENT_SECRET, type Domain, type Env, ENVIRONMENTS, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
+  type BlockedApi, CLIENT_ID, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
 import { Button, Card, CopyButton, NumberInput, Row, SaveBar, SecretInput, Select, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
@@ -47,9 +48,56 @@ export function PlaceholderPage({ label }: { label: string }) {
 
 
 /* ── Workspace Config ─────────────────────────────────────────── */
-const METHODS = ['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => ({ value: m, label: m === 'ANY' ? 'Any of the Methods' : m }))
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']
 const PERIODS = [7, 14, 30, 60, 90].map((d) => ({ value: String(d), label: `${d} days` }))
-const ENV_OPTS = ['All environments', ...ENVIRONMENTS.map((e) => e.name)].map((e) => ({ value: e, label: e }))
+
+const BLOCK_COLS = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.85fr)_52px_minmax(0,1.05fr)_44px]'
+/* several HTTP methods per rule, shown as 3px-radius tags; list drops below like Select */
+function MethodPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const toggle = (m: string) => onChange(value.includes(m) ? value.filter((x) => x !== m) : HTTP_METHODS.filter((x) => x === m || value.includes(x)))
+  return (
+    <div>
+      <button ref={anchor} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label="Method"
+        className={`-ml-3 flex min-h-8 w-[calc(100%+12px)] flex-wrap items-center gap-1 rounded-[4px] py-1 pl-3 pr-2 text-left hover:bg-surface-default-underground ${open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : !value.length ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : ''}`}>
+        {value.length ? value.map((m) => <Tag key={m}>{m}</Tag>) : <span className="flex-1 text-interface-body-m-normal text-text-default-disabled">Select</span>}
+        <CaretDown size={14} className="ml-auto shrink-0 text-icon-subtle" />
+      </button>
+      {!value.length && <p className="mt-1 pb-1.5 pl-0 text-interface-body-s-light text-text-color-red">Pick at least one.</p>}
+      {open && (
+        <Popover anchor={anchor} width="anchor" minWidth={180} onClose={() => setOpen(false)}>
+          <ul role="listbox" aria-multiselectable aria-label="Methods" className="p-1">
+            {HTTP_METHODS.map((m) => {
+              const on = value.includes(m)
+              return (
+                <li key={m}>
+                  <button type="button" role="option" aria-selected={on} onClick={() => toggle(m)}
+                    className="flex h-8 w-full items-center gap-2 rounded-[3px] px-2 text-left text-interface-body-m-normal text-text-default-regular hover:bg-surface-hover-l1-hover">
+                    <span className={`grid h-4 w-4 place-items-center rounded-[3px] border ${on ? 'border-transparent bg-surface-default-action text-text-default-static' : 'border-stroke-field-border-default'}`}>{on && <Check size={11} weight="bold" />}</span>
+                    <span className="font-mono text-interface-body-s-normal">{m}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </Popover>
+      )}
+    </div>
+  )
+}
+const CLEAN_COLS = 'grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_44px]'
+const fmtStamp = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+/* username on top, timestamp below; a dash until the rule has one */
+function Stamp({ user, at }: { user?: string; at?: string }) {
+  if (!user || !at) return <span className="flex h-8 items-center px-4 text-interface-body-s-light text-text-default-disabled">—</span>
+  return (
+    <div className="min-w-0 px-4 py-1">
+      <p className="truncate text-interface-body-s-normal text-text-default-regular" title={user}>{user}</p>
+      <p className="truncate text-interface-body-s-light text-text-default-subdued">{fmtStamp(at)}</p>
+    </div>
+  )
+}
 
 export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   saved: WorkspaceConfig; cleanup: CleanupRule[]; onSave: (v: WorkspaceConfig) => void; onSaveCleanup: (r: CleanupRule[]) => void
@@ -59,13 +107,16 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const [cleanDraft, setCleanDraft] = useState(cleanup)
   useEffect(() => { setCleanDraft(cleanup) }, [cleanup])
   const cleanChanged = JSON.stringify(cleanDraft) !== JSON.stringify(cleanup)
-  const setRule = (i: number, patch: Partial<CleanupRule>) => setCleanDraft((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const now = () => new Date().toISOString()
+  /* every edit stamps who changed the rule and when; new rules stamp who created them */
+  const setRule = (i: number, patch: Partial<CleanupRule>) => setCleanDraft((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch, modifiedBy: CURRENT_USER, modifiedAt: now() } : r)))
   const freeModules = MODULES.filter((m) => !cleanDraft.some((r) => r.moduleId === m.id))
   const headerErr = !draft.analyticsHeader.trim() ? 'Enter a header name.' : !/^[A-Za-z0-9-]+$/.test(draft.analyticsHeader) ? 'Use letters, numbers and hyphens only.' : null
-  const pathErr = (p: string) => (!p.trim() ? 'Enter a path.' : !p.startsWith('/') ? 'Paths start with “/”.' : null)
+  const pathErr = (p: string) => { if (!p.trim()) return 'Enter a path pattern.'; try { new RegExp(p); return null } catch { return 'Not a valid regular expression.' } }
+  const ruleErr = (b: BlockedApi) => !b.name.trim() || !b.description.trim() || !!pathErr(b.pattern) || !b.methods.length
   const docuwizErr = draft.docuwizSync && !/^https?:\/\/.+/.test(draft.docuwizUrl) ? 'Enter a full URL, starting with https://' : null
   const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
-  const invalid = !!headerErr || !!alertErr || draft.blocked.some((b) => pathErr(b.path)) || !!docuwizErr || cleanDraft.some((r) => !r.range)
+  const invalid = !!headerErr || !!alertErr || draft.blocked.some(ruleErr) || !!docuwizErr || cleanDraft.some((r) => !r.range)
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
   const [k, setK] = useState(0) // remount number inputs on discard
@@ -125,32 +176,43 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
 
       <Card id="ws-data" title="Data & capture" desc="What gets recorded, and for how long.">
         {/* rules as a small table across the card — one rule per line, columns line up */}
-          <Row stack label="Block API capturing" help="Matching calls aren't recorded. * matches one path segment, ** any depth.">
+          <Row stack label="Block API capturing" help="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*">
+            <p className="-mt-1 mb-2 text-interface-body-s-light text-text-default-subdued">Calls that match a rule's path pattern and method aren't recorded while the rule is on.</p>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
-              <div className="grid grid-cols-[minmax(188px,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)_44px] border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle">
-                <span className="px-4 py-2">Method</span><span className="px-4 py-2">Path</span><span className="px-4 py-2">Environment</span><span />
+              <div className={`${BLOCK_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
+                <span className="truncate px-4 py-2">Name</span><span className="truncate px-4 py-2">Path pattern</span><span className="truncate px-4 py-2">Method</span>
+                <span className="truncate px-2 py-2 text-center">Block</span><span className="truncate px-4 py-2">Created by</span><span />
               </div>
               {draft.blocked.length === 0 && (
                 <p className="border-b border-stroke-subsection px-4 py-3 text-interface-body-s-light text-text-default-subdued">Nothing blocked. All captured calls are recorded.</p>
               )}
               {draft.blocked.map((b) => (
-                <div key={b.id} className="grid grid-cols-[minmax(188px,0.8fr)_minmax(0,1.3fr)_minmax(0,1fr)_44px] items-start border-b border-stroke-subsection py-1">
-                  <div className="pl-4 pr-1"><Select ariaLabel="Method" value={b.method} onChange={(v) => setBlocked(b.id, { method: v })} options={METHODS} /></div>
-                  <div className="pl-4 pr-1"><TextInput ariaLabel="Path" mono value={b.path} onChange={(v) => setBlocked(b.id, { path: v })} placeholder="/path/**" error={pathErr(b.path)} /></div>
-                  <div className="pl-4 pr-1"><Select ariaLabel="Environment" value={b.env} onChange={(v) => setBlocked(b.id, { env: v })} options={ENV_OPTS} /></div>
+                <div key={b.id} className={`${BLOCK_COLS} items-start border-b border-stroke-subsection py-1`}>
+                  {/* name with its description underneath, both required like the old form */}
+                  <div className="min-w-0 pl-4 pr-1">
+                    <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={b.name.trim() ? null : 'Enter a name.'} />
+                    <TextInput ariaLabel="Rule description" value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} placeholder="Description"
+                      error={b.description.trim() ? null : 'Enter a description.'} />
+                  </div>
+                  <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={pathErr(b.pattern)} /></div>
+                  <div className="min-w-0 pl-4 pr-1"><MethodPicker value={b.methods} onChange={(v) => setBlocked(b.id, { methods: v })} /></div>
+                  <div className="flex h-8 items-center justify-center"><MiniSwitch checked={b.blocking} onChange={(v) => setBlocked(b.id, { blocking: v })} label={`Block ${b.name || 'this rule'}`} title={b.blocking ? 'Blocking' : 'Not blocking'} /></div>
+                  <Stamp user={b.createdBy} at={b.createdAt} />
                   <div className="grid h-8 place-items-center"><IconBtn label="Remove rule" onClick={() => set('blocked', draft.blocked.filter((x) => x.id !== b.id))}><Trash size={15} /></IconBtn></div>
                 </div>
               ))}
               <div className="px-1 py-1">
-                <Button kind="ghost" icon={<Plus size={16} />} onClick={() => set('blocked', [...draft.blocked, { id: `b${Date.now()}`, method: 'ANY', path: '', env: 'All environments' }])}>Add rule</Button>
+                <Button kind="ghost" icon={<Plus size={16} />} onClick={() => set('blocked', [...draft.blocked, { id: `b${Date.now()}`, name: '', description: '', pattern: '', methods: [], blocking: true, createdBy: CURRENT_USER, createdAt: new Date().toISOString() }])}>Add rule</Button>
               </div>
             </div>
           </Row>
         {/* pick module and period right in the table */}
-          <Row stack label="Data cleanup" help="Deletes old data daily at 00:00.">
+          <Row stack label="Data cleanup" help="Runs every day at 00:00. Anything older than the period you keep is removed.">
+            <p className="-mt-1 mb-2 text-interface-body-s-light text-text-default-subdued">Removes old data from the modules you choose. Deleted data can't be recovered.</p>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
-              <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_44px] border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle">
-                <span className="truncate px-4 py-2">Module</span><span className="truncate px-4 py-2">Keep data for</span><span />
+              <div className={`${CLEAN_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
+                <span className="truncate px-4 py-2">Module</span><span className="truncate px-4 py-2">Keep data for</span>
+                <span className="truncate px-4 py-2">Created by</span><span className="truncate px-4 py-2">Modified by</span><span />
               </div>
               {cleanDraft.length === 0 && (
                 <div className="flex flex-col items-center border-b border-stroke-subsection px-4 py-6 text-center">
@@ -162,26 +224,38 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                     </span>
                   </span>
                   <p className="mt-3 text-interface-body-m-heavy text-text-default-subtle">No cleanup rules</p>
-                  <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">Add a module to delete its old data daily.</p>
+                  <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">Add a module, then choose how many days of data to keep, up to 90 days.</p>
                 </div>
               )}
-              {cleanDraft.map((r, i) => (
-                <div key={r.moduleId} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_44px] items-start border-b border-stroke-subsection py-1">
-                  <div className="pl-4 pr-1">
-                    <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(i, { moduleId: v })}
-                      options={MODULES.filter((m) => m.id === r.moduleId || !cleanDraft.some((x) => x.moduleId === m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
+              {cleanDraft.map((r, i) => {
+                const mod = MODULES.find((m) => m.id === r.moduleId)
+                const custom = r.range?.kind === 'custom'
+                return (
+                  <div key={r.moduleId} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
+                    <div className="min-w-0 pl-4 pr-1">
+                      <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(i, { moduleId: v })}
+                        options={MODULES.filter((m) => m.id === r.moduleId || !cleanDraft.some((x) => x.moduleId === m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
+                      {mod && <p className="pb-1.5 text-interface-body-s-light text-text-default-subdued">{mod.desc}.</p>}
+                    </div>
+                    <div className="min-w-0 pl-4 pr-1">
+                      <Select ariaLabel="Keep data for" value={!r.range ? '' : custom ? 'custom' : String(r.range.days)} placeholder="Select a period"
+                        onChange={(v) => setRule(i, { range: v === 'custom' ? { kind: 'custom', days: r.range?.days ?? 45 } : { kind: 'preset', days: Number(v) } })}
+                        options={[...PERIODS, { value: 'custom', label: 'Custom' }]} />
+                      {custom && (
+                        <NumberInput ariaLabel="Days to keep" value={r.range!.days} min={1} max={90} suffix="days"
+                          onChange={(d) => setRule(i, { range: { kind: 'custom', days: d } })} />
+                      )}
+                      {r.range && <p className="pb-1.5 text-interface-body-s-light text-text-default-subdued">Data older than {r.range.days} day{r.range.days === 1 ? '' : 's'} is removed.</p>}
+                    </div>
+                    <Stamp user={r.createdBy} at={r.createdAt} />
+                    <Stamp user={r.modifiedBy} at={r.modifiedAt} />
+                    <div className="grid h-8 place-items-center"><IconBtn label="Remove module" onClick={() => setCleanDraft((rs) => rs.filter((_, j) => j !== i))}><Trash size={15} /></IconBtn></div>
                   </div>
-                  <div className="pl-4 pr-1">
-                    <Select ariaLabel="Keep data for" value={r.range ? String(r.range.days) : ''} placeholder="Select a period"
-                      onChange={(v) => setRule(i, { range: { kind: 'preset', days: Number(v) } })}
-                      options={r.range && ![7, 14, 30, 60, 90].includes(r.range.days) ? [...PERIODS, { value: String(r.range.days), label: `${r.range.days} days` }] : PERIODS} />
-                  </div>
-                  <div className="grid h-8 place-items-center"><IconBtn label="Remove module" onClick={() => setCleanDraft((rs) => rs.filter((_, j) => j !== i))}><Trash size={15} /></IconBtn></div>
-                </div>
-              ))}
+                )
+              })}
               {freeModules.length > 0 && (
                 <div className="px-1 py-1">
-                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanDraft((rs) => [...rs, { moduleId: freeModules[0].id, range: null }])}>Add module</Button>
+                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanDraft((rs) => [...rs, { moduleId: freeModules[0].id, range: null, createdBy: CURRENT_USER, createdAt: now() }])}>Add module</Button>
                 </div>
               )}
             </div>
@@ -410,9 +484,9 @@ function EnvNameDialog({ env, all, onSave, onClose }: { env: Env | null; all: En
   )
 }
 
-function MiniSwitch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function MiniSwitch({ checked, onChange, label, title }: { checked: boolean; onChange: (v: boolean) => void; label: string; title?: string }) {
   return (
-    <button role="switch" aria-checked={checked} aria-label={label} title={checked ? 'Publicly exposed' : 'Internal only'} onClick={() => onChange(!checked)}
+    <button role="switch" aria-checked={checked} aria-label={label} title={title ?? (checked ? 'Publicly exposed' : 'Internal only')} onClick={() => onChange(!checked)}
       className={`relative h-4 w-7 rounded-full transition-colors ${checked ? 'bg-surface-default-action' : 'border border-stroke-section bg-surface-hover-l2-hover'}`}>
       <span className={`absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-surface-default-l1 shadow-e100 transition-all ${checked ? 'left-[14px]' : 'left-0.5'}`} />
     </button>
@@ -666,35 +740,14 @@ function SearchBox({ placeholder, value, onChange }: { placeholder: string; valu
 
 /* ── API Key (client credentials moved out of Workspace Config) ── */
 export function ApiKeyPage() {
-  const [regen, setRegen] = useState<'idle' | 'confirm' | 'done'>('idle')
   return (
     <div className="space-y-5">
-      <Card title="Client credentials" desc="Other systems use these to call APIwiz.">
+      <Card title="Client credentials" desc="Ingestion keys are tokens that authenticate the telemetry you send to APIwiz.">
         <Row label="Client ID" help="Identifies this workspace when another system calls APIwiz." flush>
           <div className="-ml-3 flex h-8 w-[calc(100%+12px)] items-center rounded-[4px] pl-3 pr-1 hover:bg-surface-default-underground">
             <span className="flex-1 truncate font-mono text-interface-body-s-normal text-text-default-subtle">{CLIENT_ID}</span>
             <span className="flex opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"><CopyButton text={CLIENT_ID} /></span>
           </div>
-        </Row>
-        <Row label="Client secret" encrypted help="Keep it private. Regenerating it stops the old secret working at once." flush={regen === 'idle'}>
-          <SecretInput ariaLabel="Client secret" readOnly value={regen === 'done' ? 'sk_live_9Tm2Rk8Pq4Ld6Wf1Zx3Hv7Ja' : CLIENT_SECRET}
-            extra={<button type="button" onClick={() => setRegen('confirm')} aria-label="Regenerate secret" title="Regenerate secret"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover"><ArrowClockwise size={15} /></button>} />
-          {regen === 'confirm' && (
-            <div className="mt-2 mr-4 flex items-start gap-2 rounded-[4px] border border-stroke-red-subtle bg-surface-color-red-default-subtle p-2.5">
-              <Warning size={16} className="mt-0.5 shrink-0 text-text-color-red" />
-              <div className="flex-1">
-                <p className="text-interface-body-s-normal text-text-default-regular">Regenerate the client secret? Systems using the current one stop working until you update them.</p>
-                <div className="mt-2 flex gap-2">
-                  <Button kind="danger" onClick={() => setRegen('done')}>Regenerate</Button>
-                  <Button kind="ghost" onClick={() => setRegen('idle')}>Cancel</Button>
-                </div>
-              </div>
-            </div>
-          )}
-          {regen === 'done' && (
-            <p className="mt-1.5 flex items-center gap-1.5 pl-3 text-interface-body-s-normal text-text-color-success"><CheckCircle size={14} weight="fill" /> New secret created. Copy it now and update your systems.</p>
-          )}
         </Row>
       </Card>
     </div>

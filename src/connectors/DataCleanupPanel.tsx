@@ -5,7 +5,8 @@ import { type Range, RangeField, rangeSummary } from './RangeField'
 import { Popover } from './Popover'
 import { btnClass } from '../settings/button'
 
-export type CleanupRule = { moduleId: string; range: Range | null }
+/* createdBy/modifiedBy: username + ISO timestamp, shown in Settings › Workspace Config */
+export type CleanupRule = { moduleId: string; range: Range | null; createdBy?: string; createdAt?: string; modifiedBy?: string; modifiedAt?: string }
 
 const moduleName = (id: string) => { const m = MODULES.find((x) => x.id === id); return m ? moduleLabel(m) : id }
 const helper = (r: Range | null) => r

@@ -59,7 +59,8 @@ export type WorkspaceConfig = {
   docuwizSync: boolean
   docuwizUrl: string
 }
-export type BlockedApi = { id: string; method: string; path: string; env: string }
+/* matches the old Block API Capturing form: no environment; regex path pattern; several methods; on/off per rule */
+export type BlockedApi = { id: string; name: string; description: string; pattern: string; methods: string[]; blocking: boolean; createdBy?: string; createdAt?: string }
 export const WORKSPACE_DEFAULTS: WorkspaceConfig = {
   analyticsHeader: 'x-apiwiz-app-id',
   plusAddressing: true,
@@ -73,8 +74,8 @@ export const WORKSPACE_DEFAULTS: WorkspaceConfig = {
   passwordMaxRetries: 5,
   multipleSessions: true,
   blocked: [
-    { id: 'b1', method: 'ANY', path: '/health/**', env: 'All environments' },
-    { id: 'b2', method: 'GET', path: '/internal/metrics', env: 'Production' },
+    { id: 'b1', name: "Block admin APIs", description: 'Admin APIs in inventory', pattern: '^/admin/.*', methods: ['OPTIONS'], blocking: false, createdBy: 'ops-admin', createdAt: '2026-06-24T10:46:00' },
+    { id: 'b2', name: 'Health checks', description: 'Load-balancer health probes', pattern: '^/health(/.*)?$', methods: ['GET', 'HEAD'], blocking: true, createdBy: 'rashilakhyani', createdAt: '2026-11-30T14:10:00' },
   ],
   docuwizSync: true,
   docuwizUrl: 'https://docs.acme-bank.com',
@@ -114,6 +115,12 @@ export const PARTNER_GROUPS: PartnerGroup[] = [
 export type Product = { id: string; name: string }
 export const PRODUCTS: Product[] = [{ id: 'r1', name: 'apiwiz' }, { id: 'r2', name: 'CreditCard' }]
 
+export const CURRENT_USER = 'rashilakhyani'
+export const CLEANUP_RULES: CleanupRule[] = [
+  { moduleId: 'traces', range: { kind: 'preset', days: 7 }, createdBy: 'ops-admin', createdAt: '2026-11-18T10:24:00', modifiedBy: 'rashilakhyani', modifiedAt: '2026-12-02T16:05:00' },
+  { moduleId: 'audit', range: { kind: 'custom', days: 45 }, createdBy: 'rashilakhyani', createdAt: '2026-11-25T09:12:00' },
+]
+
 export type Store = {
   workspace: WorkspaceConfig
   cleanup: CleanupRule[]
@@ -123,5 +130,5 @@ export type Store = {
   products: Product[]
 }
 export const STORE_DEFAULTS: Store = {
-  workspace: WORKSPACE_DEFAULTS, cleanup: [], envs: ENVIRONMENTS, ips: INTERNAL_IPS, partners: PARTNER_GROUPS, products: PRODUCTS,
+  workspace: WORKSPACE_DEFAULTS, cleanup: CLEANUP_RULES, envs: ENVIRONMENTS, ips: INTERNAL_IPS, partners: PARTNER_GROUPS, products: PRODUCTS,
 }
