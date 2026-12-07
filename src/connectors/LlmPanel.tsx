@@ -3,7 +3,7 @@ import { CaretDown, Check, CheckCircle, CircleNotch, PencilSimple, Sparkle, Warn
 import { Button, Tag } from '../settings/ui'
 import { BRAND_LOGOS } from './brandLogos'
 import { LLM_PROVIDERS, type LlmProviderId } from './data'
-import { Row, Section, inputCls } from './IdentityPanel'
+import { Row, inputCls } from './IdentityPanel'
 import { Popover } from './Popover'
 
 /* ──────────────────────────────────────────────────────────────
@@ -67,13 +67,13 @@ export function LlmPanel({ provider, saved, onClose, onSave }: {
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        <p className="text-interface-body-m-normal font-normal text-text-default-subtle">Powers spec generation, AI Assist and test suggestions.</p>
+        <div>
+          <p className="text-interface-body-m-normal font-normal text-text-default-subtle">Powers spec generation, AI Assist and test suggestions.</p>
+          {editing && <p className="mt-1 text-interface-body-s-light text-text-default-subdued">{p.keyHelp}</p>}
+        </div>
 
-        <Section title="Connection" flush={!editing} desc={editing ? p.keyHelp : undefined}
-          action={!editing && (
-            <button onClick={() => setEditing(true)} aria-label="Edit connection" title="Edit connection"
-              className="-my-2 grid h-7 w-7 place-items-center rounded-[4px] text-icon-default hover:bg-surface-hover-l1-hover"><PencilSimple size={16} /></button>
-          )}>
+        {/* fields sit straight in the panel: full-bleed rows split by 1px lines, no container */}
+        <div className={`-mx-4 border-t border-stroke-subsection px-4 ${editing ? '' : 'border-b'}`}>
           {editing ? (
             <>
               <Row label="API Key" required={!saved} encrypted error={tried || key ? keyErr : null}
@@ -95,7 +95,7 @@ export function LlmPanel({ provider, saved, onClose, onSave }: {
                   )}
                 </Row>
               ))}
-              <div className="flex items-center gap-2 pt-3">
+              <div className="-mx-4 flex items-center gap-2 border-t border-stroke-subsection px-4 py-3">
                 <Button icon={test === 'running' ? <CircleNotch size={16} className="animate-spin" /> : <Sparkle size={16} />}
                   onClick={runTest} disabled={test === 'running'}>Test connection</Button>
                 {test === 'ok' && <span className="flex items-center gap-1.5 text-interface-body-s-normal text-text-color-success"><CheckCircle size={14} weight="fill" /> Works</span>}
@@ -115,7 +115,7 @@ export function LlmPanel({ provider, saved, onClose, onSave }: {
               ))}
             </>
           )}
-        </Section>
+        </div>
 
         {saved && !editing && (
           confirmRemove ? (
@@ -130,7 +130,11 @@ export function LlmPanel({ provider, saved, onClose, onSave }: {
               </div>
             </div>
           ) : (
-            <Button kind="danger" onClick={() => setConfirmRemove(true)}>Disconnect</Button>
+            <div className="flex items-center gap-2">
+              <Button icon={<PencilSimple size={16} />} onClick={() => setEditing(true)}>Edit</Button>
+              <span className="flex-1" />
+              <Button kind="danger" onClick={() => setConfirmRemove(true)}>Disconnect</Button>
+            </div>
           )
         )}
       </div>
