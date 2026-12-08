@@ -34,7 +34,7 @@ export function SettingsApp() {
   const body = (() => {
     switch (page) {
       case 'profile': return <ProfilePage />
-      case 'workspace': return <WorkspacePage key="ws" saved={store.workspace} cleanup={store.cleanup} onSave={(v) => save('workspace', v)} onSaveCleanup={(r) => save('cleanup', r, 'Changes saved')} />
+      case 'workspace': return <WorkspacePage key="ws" saved={store.workspace} cleanup={store.cleanup} onSave={(v, msg) => save('workspace', v, msg)} onSaveCleanup={(r, msg) => save('cleanup', r, msg)} />
       case 'environments': return <EnvironmentsPage envs={store.envs} onSaveEnvs={(v, msg) => save('envs', v, msg)} ips={store.ips} onSaveIps={(v, msg) => save('ips', v, msg)} />
       case 'partners': return <PartnersPage saved={store.partners} onSave={(v, msg) => save('partners', v, msg)} />
       case 'products': return <ProductsPage saved={store.products} onSave={(v, msg) => save('products', v, msg)} />

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Broom, CalendarBlank, CaretDown, CaretRight, Check, CheckCircle, CircleNotch, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
+  Broom, CalendarBlank, CaretDown, CaretRight, Check, CheckCircle, CircleNotch, FloppyDisk, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
   PlugsConnected, Trash, Warning, X,
 } from '@phosphor-icons/react'
 import { MODULES, moduleLabel } from '../connectors/data'
@@ -36,6 +36,25 @@ export function ProfilePage() {
 function IconBtn({ label, children, onClick }: { label: string; children: ReactNode; onClick?: () => void }) {
   return <button aria-label={label} title={label} onClick={onClick} className="grid h-7 w-7 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">{children}</button>
 }
+
+/* last cell of an editable table row: Save while the row is new or edited, Remove once it's saved */
+function RowAction({ unsaved, invalid, noun, onSave, onRemove }: { unsaved: boolean; invalid: boolean; noun: string; onSave: () => void; onRemove: () => void }) {
+  const cls = 'grid h-7 w-7 place-items-center rounded-[3px] hover:bg-surface-hover-l1-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active'
+  return (
+    <div className="grid h-8 place-items-center">
+      {unsaved ? (
+        <button key="save" type="button" aria-label={`Save ${noun}`} title={invalid ? `Complete the row to save it` : `Save ${noun}`} onClick={onSave} disabled={invalid}
+          className={`${cls} text-text-color-blue disabled:cursor-not-allowed disabled:bg-transparent disabled:text-text-default-disabled`}><FloppyDisk size={16} /></button>
+      ) : (
+        /* Remove takes Save's place, so the second click of a double-click on Save must not delete the row */
+        <button key="remove" type="button" aria-label={`Remove ${noun}`} title={`Remove ${noun}`} onClick={(e) => { if (e.detail <= 1) onRemove() }}
+          className={`${cls} text-icon-default`}><Trash size={15} /></button>
+      )}
+    </div>
+  )
+}
+/* Esc in an unsaved row drops its edits (or the row, if it's new), unless a dropdown is open */
+const onEsc = (fn: () => void) => (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role=listbox]')) fn() }
 
 /* plug icon that checks the connection; dark tooltip on the left like the rest of the product */
 function TestConnection({ onTest, state }: { onTest: () => void; state: 'idle' | 'running' | 'ok' | 'fail' }) {
@@ -139,17 +158,24 @@ const WS_TAB_FIELDS: Record<WsTab, (keyof WorkspaceConfig)[]> = {
 }
 
 export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
-  saved: WorkspaceConfig; cleanup: CleanupRule[]; onSave: (v: WorkspaceConfig) => void; onSaveCleanup: (r: CleanupRule[]) => void
+  saved: WorkspaceConfig; cleanup: CleanupRule[]; onSave: (v: WorkspaceConfig, msg?: string) => void; onSaveCleanup: (r: CleanupRule[], msg?: string) => void
 }) {
   const { draft, set, changed, setDraft } = useDraft(saved)
-  /* cleanup rules are edited right in the table and save with the rest of the page */
-  const [cleanDraft, setCleanDraft] = useState(cleanup)
-  useEffect(() => { setCleanDraft(cleanup) }, [cleanup])
-  const cleanChanged = JSON.stringify(cleanDraft) !== JSON.stringify(cleanup)
+  /* both Data & capture tables save row by row. A cleanup row keeps its last saved version in `base` (null while it's new) */
+  type CleanRow = { key: string; rule: CleanupRule; base: CleanupRule | null }
+  const [cleanRows, setCleanRows] = useState<CleanRow[]>(() => cleanup.map((c) => ({ key: c.moduleId, rule: c, base: c })))
+  const cleanUnsaved = (r: CleanRow) => !r.base || r.base.moduleId !== r.rule.moduleId || JSON.stringify(r.base.range) !== JSON.stringify(r.rule.range)
   const now = () => new Date().toISOString()
-  /* every edit stamps who changed the rule and when; new rules stamp who created them */
-  const setRule = (i: number, patch: Partial<CleanupRule>) => setCleanDraft((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch, modifiedBy: CURRENT_USER, modifiedAt: now() } : r)))
-  const freeModules = MODULES.filter((m) => !cleanDraft.some((r) => r.moduleId === m.id))
+  const putCleanRows = (rows: CleanRow[], msg: string) => { setCleanRows(rows); onSaveCleanup(rows.flatMap((r) => r.base ?? []), msg) }
+  const setRule = (key: string, patch: Partial<CleanupRule>) => setCleanRows((rs) => rs.map((r) => (r.key === key ? { ...r, rule: { ...r.rule, ...patch } } : r)))
+  /* saving stamps who created the rule, or who changed it, and when */
+  const saveRule = (row: CleanRow) => {
+    const rule = { ...row.rule, ...(row.base ? { modifiedBy: CURRENT_USER, modifiedAt: now() } : { createdBy: CURRENT_USER, createdAt: now() }) }
+    putCleanRows(cleanRows.map((r) => (r.key === row.key ? { ...r, rule, base: rule } : r)), 'Module saved')
+  }
+  const revertRule = (row: CleanRow) => setCleanRows((rs) => rs.flatMap((r) => (r.key !== row.key ? r : r.base ? { key: `m${Date.now()}`, rule: r.base, base: r.base } : [])))
+  const moduleTaken = (id: string) => cleanRows.some((r) => r.rule.moduleId === id || r.base?.moduleId === id)
+  const freeModules = MODULES.filter((m) => !moduleTaken(m.id))
   const headerErr = !draft.analyticsHeader.trim() ? 'Enter a header name.' : !/^[A-Za-z0-9-]+$/.test(draft.analyticsHeader) ? 'Use letters, numbers and hyphens only.' : null
   const pathErr = (p: string) => { if (!p.trim()) return 'Enter a path pattern.'; try { new RegExp(p); return null } catch { return 'Not a valid regular expression.' } }
   const ruleErr = (b: BlockedApi) => !b.name.trim() || !b.description.trim() || !!pathErr(b.pattern) || !b.methods.length
@@ -158,6 +184,19 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const dwTokenErr = draft.docuwizSync && !draft.docuwizToken.trim() ? 'Enter a token.' : null
   const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+  const savedRule = (id: string) => saved.blocked.find((x) => x.id === id)
+  const blockUnsaved = (b: BlockedApi) => JSON.stringify(savedRule(b.id)) !== JSON.stringify(b)
+  /* save one rule; unsaved edits in other rows stay as they are */
+  const saveBlocked = (b: BlockedApi) => {
+    const rule = savedRule(b.id) ? b : { ...b, createdBy: CURRENT_USER, createdAt: now() }
+    setBlocked(b.id, rule)
+    onSave({ ...saved, blocked: draft.blocked.flatMap((x) => (x.id === b.id ? rule : savedRule(x.id) ?? [])) }, 'Rule saved')
+  }
+  const removeBlocked = (b: BlockedApi) => {
+    set('blocked', draft.blocked.filter((x) => x.id !== b.id))
+    onSave({ ...saved, blocked: saved.blocked.filter((x) => x.id !== b.id) }, 'Rule removed')
+  }
+  const revertBlocked = (b: BlockedApi) => set('blocked', draft.blocked.flatMap((x) => (x.id === b.id ? savedRule(b.id) ?? [] : x)))
 
   /* Docuwiz test: passes when the fields are filled in correctly; any edit clears the last result */
   const [dwTest, setDwTest] = useState<'idle' | 'running' | 'ok' | 'fail'>('idle')
@@ -168,9 +207,9 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const [tab, setTab] = useState<WsTab>('general')
   const errs: Record<WsTab, boolean> = {
     general: !!headerErr, security: false, auth: !!alertErr,
-    data: draft.blocked.some(ruleErr) || cleanDraft.some((r) => !r.range), integrations: !!docuwizErr || !!dwWorkspaceErr || !!dwTokenErr,
+    data: draft.blocked.some(ruleErr) || cleanRows.some((r) => !r.rule.range), integrations: !!docuwizErr || !!dwWorkspaceErr || !!dwTokenErr,
   }
-  const dirty = (t: WsTab) => (t === 'data' && cleanChanged) || changed.some((f) => WS_TAB_FIELDS[t].includes(f))
+  const dirty = (t: WsTab) => (t === 'data' && cleanRows.some(cleanUnsaved)) || changed.some((f) => WS_TAB_FIELDS[t].includes(f))
   /* each section saves and discards its own fields from its header; the pair shows once something there changed */
   const sectionSave = (fields: (keyof WorkspaceConfig)[], err: boolean) => {
     const mine = changed.filter((f) => fields.includes(f))
@@ -179,9 +218,6 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       onDiscard={() => { setDraft((d) => ({ ...d, ...Object.fromEntries(mine.map((f) => [f, saved[f]])) })); setK((x) => x + 1) }} />
   }
   const tabSave = (t: WsTab) => sectionSave(WS_TAB_FIELDS[t], errs[t])
-  const blockSave = sectionSave(WS_TAB_FIELDS.data, draft.blocked.some(ruleErr))
-  const cleanupSave = <SaveBar inline count={cleanChanged ? 1 : 0} disabled={cleanDraft.some((r) => !r.range)}
-    onSave={() => onSaveCleanup(cleanDraft)} onDiscard={() => { setCleanDraft(cleanup); setK((x) => x + 1) }} />
   return (
     <div className="space-y-5" key={k}>
       <Slot id="page-tabs">
@@ -243,7 +279,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       {tab === 'data' && <>
       {/* rules as a small table across the card — one rule per line, columns line up */}
       <Card id="ws-block" title="Block API capturing" desc="Calls that match a rule's path pattern and method aren't recorded while the rule is on."
-        action={<>{blockSave}<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" /></>}>
+        action={<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" />}>
           <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${BLOCK_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
@@ -254,7 +290,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 <p className="border-b border-stroke-subsection px-4 py-3 text-interface-body-s-light text-text-default-subdued">Nothing blocked. All captured calls are recorded.</p>
               )}
               {draft.blocked.map((b) => (
-                <div key={b.id} className={`${BLOCK_COLS} items-start border-b border-stroke-subsection py-1`}>
+                <div key={b.id} onKeyDown={onEsc(() => revertBlocked(b))} className={`${BLOCK_COLS} items-start border-b border-stroke-subsection py-1`}>
                   {/* name with its description underneath, both required like the old form */}
                   <div className="min-w-0 pl-4 pr-1">
                     <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={b.name.trim() ? null : 'Enter a name.'} />
@@ -265,7 +301,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                   <div className="min-w-0 pl-4 pr-1"><MethodPicker value={b.methods} onChange={(v) => setBlocked(b.id, { methods: v })} /></div>
                   <div className="flex h-8 items-center justify-center"><MiniSwitch checked={b.blocking} onChange={(v) => setBlocked(b.id, { blocking: v })} label={`Block ${b.name || 'this rule'}`} title={b.blocking ? 'Blocking' : 'Not blocking'} /></div>
                   <Stamp user={b.createdBy} at={b.createdAt} />
-                  <div className="grid h-8 place-items-center"><IconBtn label="Remove rule" onClick={() => set('blocked', draft.blocked.filter((x) => x.id !== b.id))}><Trash size={15} /></IconBtn></div>
+                  <RowAction noun="rule" unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onSave={() => saveBlocked(b)} onRemove={() => removeBlocked(b)} />
                 </div>
               ))}
               <div className="px-1 py-1">
@@ -276,14 +312,14 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       </Card>
       {/* pick module and period right in the table */}
       <Card id="ws-cleanup" title="Data cleanup" desc="Removes old data from the modules you choose. Deleted data can't be recovered."
-        action={<>{cleanupSave}<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." /></>}>
+        action={<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." />}>
           <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${CLEAN_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
                 <span className="truncate px-4 py-2">Module</span><span className="truncate px-4 py-2">Keep data for</span>
                 <span className="truncate px-4 py-2">Created by</span><span className="truncate px-4 py-2">Modified by</span><span />
               </div>
-              {cleanDraft.length === 0 && (
+              {cleanRows.length === 0 && (
                 <div className="flex flex-col items-center border-b border-stroke-subsection px-4 py-6 text-center">
                   {/* muted illustration: a broom over a dashed circle, all in subtle MDS greys */}
                   <span className="relative grid h-14 w-14 place-items-center rounded-full border border-dashed border-stroke-section bg-surface-default-l2">
@@ -296,26 +332,28 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                   <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">Add a module, then choose how many days of data to keep, up to 90 days.</p>
                 </div>
               )}
-              {cleanDraft.map((r, i) => {
+              {cleanRows.map((row) => {
+                const r = row.rule
                 return (
-                  <div key={r.moduleId} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
+                  <div key={row.key} onKeyDown={onEsc(() => { if (cleanUnsaved(row)) revertRule(row) })} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
-                      <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(i, { moduleId: v })}
-                        options={MODULES.filter((m) => m.id === r.moduleId || !cleanDraft.some((x) => x.moduleId === m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
+                      <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
+                        options={MODULES.filter((m) => m.id === r.moduleId || m.id === row.base?.moduleId || !moduleTaken(m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}
-                        onChange={(range) => setRule(i, { range })} />
+                        onChange={(range) => setRule(row.key, { range })} />
                     </div>
                     <Stamp user={r.createdBy} at={r.createdAt} />
                     <Stamp user={r.modifiedBy} at={r.modifiedAt} />
-                    <div className="grid h-8 place-items-center"><IconBtn label="Remove module" onClick={() => setCleanDraft((rs) => rs.filter((_, j) => j !== i))}><Trash size={15} /></IconBtn></div>
+                    <RowAction noun="module" unsaved={cleanUnsaved(row)} invalid={!r.range} onSave={() => saveRule(row)}
+                      onRemove={() => putCleanRows(cleanRows.filter((x) => x.key !== row.key), 'Module removed')} />
                   </div>
                 )
               })}
               {freeModules.length > 0 && (
                 <div className="px-1 py-1">
-                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanDraft((rs) => [...rs, { moduleId: freeModules[0].id, range: null, createdBy: CURRENT_USER, createdAt: now() }])}>Add module</Button>
+                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanRows((rs) => [...rs, { key: `m${Date.now()}`, rule: { moduleId: freeModules[0].id, range: null }, base: null }])}>Add module</Button>
                 </div>
               )}
             </div>
@@ -337,7 +375,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
           <Row label="Workspace Name" required help="The Docuwiz workspace references are pushed to.">
             <TextInput ariaLabel="Workspace Name" value={draft.docuwizWorkspace} onChange={(v) => set('docuwizWorkspace', v)} placeholder="docs-acme" error={dwWorkspaceErr} />
           </Row>
-          <Row label="Token" required encrypted help="An API token from Docuwiz with write access to that workspace.">
+          <Row label="Token" required help="An API token from Docuwiz with write access to that workspace.">
             <SecretInput ariaLabel="Docuwiz token" value={draft.docuwizToken} onChange={(v) => set('docuwizToken', v.trim())} placeholder="Paste the token" />
             {dwTokenErr && <p className="mt-1 pb-1.5 pl-3 text-interface-body-s-light text-text-color-red">{dwTokenErr}</p>}
           </Row>
@@ -818,7 +856,7 @@ export function ApiKeyPage() {
             <span className="flex opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"><CopyButton text={CLIENT_ID} /></span>
           </div>
         </Row>
-        <Row label="Client secret" encrypted help="Sent with the Client ID to prove the call comes from you. Keep it private." flush>
+        <Row label="Client secret" help="Sent with the Client ID to prove the call comes from you. Keep it private." flush>
           <SecretInput readOnly ariaLabel="Client secret" value={CLIENT_SECRET} />
         </Row>
       </Card>
