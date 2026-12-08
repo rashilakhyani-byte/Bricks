@@ -244,11 +244,12 @@ export function Button({ kind = 'secondary', size = 'medium', icon, children, on
 }
 
 /* Unsaved-changes actions, shown at the top right of the page header (portal into #page-actions) */
-export function SaveBar({ count, onDiscard, onSave, disabled }: { count: number; onDiscard: () => void; onSave: () => void; disabled?: boolean }) {
+/* `inline` renders it in place (e.g. on the tab strip) instead of in the page header */
+export function SaveBar({ count, onDiscard, onSave, disabled, inline }: { count: number; onDiscard: () => void; onSave: () => void; disabled?: boolean; inline?: boolean }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   useEffect(() => { setSlot(document.getElementById('page-actions')) }, [])
-  if (!count || !slot) return null
-  return createPortal(
+  if (!count || (!inline && !slot)) return null
+  const bar = (
     <span className="flex items-center gap-3">
       <span className="flex items-center gap-2 text-interface-body-s-light text-text-default-subdued">
         <span className="h-2 w-2 rounded-full bg-surface-default-action" />
@@ -258,9 +259,9 @@ export function SaveBar({ count, onDiscard, onSave, disabled }: { count: number;
         <Button onClick={onDiscard}>Discard</Button>
         <Button kind="primary" onClick={onSave} disabled={disabled}>Save changes</Button>
       </span>
-    </span>,
-    slot,
+    </span>
   )
+  return inline ? bar : createPortal(bar, slot!)
 }
 
 /* Simple draft/saved helper — count of changed top-level keys */
@@ -280,16 +281,17 @@ export function Slot({ id, children }: { id: string; children: ReactNode }) {
 
 /* MDS simple tabs: text tabs on a strip, active one blue with a 2px underline.
    A dot flags a tab with unsaved changes (blue) or a field that needs fixing (red). */
-export function PageTabs<T extends string>({ tabs, value, onChange }: {
-  tabs: { id: T; label: string; dot?: 'changed' | 'error' }[]; value: T; onChange: (v: T) => void
+export function PageTabs<T extends string>({ tabs, value, onChange, actions }: {
+  tabs: { id: T; label: string; dot?: 'changed' | 'error' }[]; value: T; onChange: (v: T) => void; actions?: ReactNode
 }) {
   return (
-    <div role="tablist" className="flex gap-1 border-b border-stroke-section bg-surface-default-l1 px-2">
+    <div className="flex min-h-12 items-center gap-4 border-b border-stroke-section bg-surface-default-l1 pl-2 pr-4">
+    <div role="tablist" className="flex gap-1 self-stretch">
       {tabs.map((t) => {
         const on = t.id === value
         return (
           <button key={t.id} role="tab" aria-selected={on} onClick={() => onChange(t.id)}
-            className={`relative flex h-10 items-center gap-1.5 px-3 text-interface-body-m-normal ${on ? 'text-text-color-blue' : 'text-text-default-subtle hover:text-text-default-regular'}`}>
+            className={`relative flex items-center gap-1.5 px-3 text-interface-body-m-normal ${on ? 'text-text-color-blue' : 'text-text-default-subtle hover:text-text-default-regular'}`}>
             {t.label}
             {t.dot && <span title={t.dot === 'error' ? 'Needs fixing' : 'Unsaved changes'}
               className={`h-1.5 w-1.5 rounded-full ${t.dot === 'error' ? 'bg-surface-color-red-default-regular' : 'bg-surface-default-action'}`} />}
@@ -297,6 +299,8 @@ export function PageTabs<T extends string>({ tabs, value, onChange }: {
           </button>
         )
       })}
+    </div>
+    {actions && <div className="ml-auto flex shrink-0 items-center py-1.5">{actions}</div>}
     </div>
   )
 }

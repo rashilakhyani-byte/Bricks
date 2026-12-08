@@ -115,7 +115,7 @@ const WS_TAB_FIELDS: Record<WsTab, (keyof WorkspaceConfig)[]> = {
 export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   saved: WorkspaceConfig; cleanup: CleanupRule[]; onSave: (v: WorkspaceConfig) => void; onSaveCleanup: (r: CleanupRule[]) => void
 }) {
-  const { draft, set, changed, reset } = useDraft(saved)
+  const { draft, set, changed, setDraft } = useDraft(saved)
   /* cleanup rules are edited right in the table and save with the rest of the page */
   const [cleanDraft, setCleanDraft] = useState(cleanup)
   useEffect(() => { setCleanDraft(cleanup) }, [cleanup])
@@ -129,7 +129,6 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const ruleErr = (b: BlockedApi) => !b.name.trim() || !b.description.trim() || !!pathErr(b.pattern) || !b.methods.length
   const docuwizErr = draft.docuwizSync && !/^https?:\/\/.+/.test(draft.docuwizUrl) ? 'Enter a full URL, starting with https://' : null
   const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
-  const invalid = !!headerErr || !!alertErr || draft.blocked.some(ruleErr) || !!docuwizErr || cleanDraft.some((r) => !r.range)
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
   const [k, setK] = useState(0) // remount number inputs on discard
@@ -140,10 +139,23 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
     data: draft.blocked.some(ruleErr) || cleanDraft.some((r) => !r.range), integrations: !!docuwizErr,
   }
   const dirty = (t: WsTab) => (t === 'data' && cleanChanged) || changed.some((f) => WS_TAB_FIELDS[t].includes(f))
+  /* save and discard work on the open tab only; edits on other tabs wait, flagged by their dot */
+  const tabFields = changed.filter((f) => WS_TAB_FIELDS[tab].includes(f))
+  const tabClean = tab === 'data' && cleanChanged
+  const saveTab = () => {
+    if (tabFields.length) onSave({ ...saved, ...Object.fromEntries(tabFields.map((f) => [f, draft[f]])) })
+    if (tabClean) onSaveCleanup(cleanDraft)
+  }
+  const discardTab = () => {
+    setDraft((d) => ({ ...d, ...Object.fromEntries(tabFields.map((f) => [f, saved[f]])) }))
+    if (tabClean) setCleanDraft(cleanup)
+    setK((x) => x + 1)
+  }
   return (
     <div className="space-y-5" key={k}>
       <Slot id="page-tabs">
         <PageTabs value={tab} onChange={setTab}
+          actions={<SaveBar inline count={tabFields.length + (tabClean ? 1 : 0)} onDiscard={discardTab} onSave={saveTab} disabled={errs[tab]} />}
           tabs={WS_TABS.map((t) => ({ ...t, dot: errs[t.id] ? 'error' : dirty(t.id) ? 'changed' : undefined }))} />
       </Slot>
       {tab === 'general' && <Card id="ws-general" title="General" desc="How APIwiz reads your APIs.">
@@ -302,8 +314,6 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         )}
       </Card>}
 
-      <SaveBar count={changed.length + (cleanChanged ? 1 : 0)} onDiscard={() => { reset(); setCleanDraft(cleanup); setK((x) => x + 1) }}
-        onSave={() => { if (changed.length) onSave(draft); if (cleanChanged) onSaveCleanup(cleanDraft) }} disabled={invalid} />
     </div>
   )
 }
