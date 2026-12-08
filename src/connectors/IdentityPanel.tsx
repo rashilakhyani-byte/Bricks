@@ -126,13 +126,14 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
         </div>
 
         {/* ── Workspace + Devportal: collapsible sections, each saves on its own ── */}
-        {conn && !editing && SCOPES.map((x) => {
+        {/* full-bleed rows under the connection: no boxes, just 1px lines; the connection's bottom line is the first divider */}
+        {conn && !editing && <div className="-mx-4 !mt-0">{SCOPES.map((x) => {
           const isOpen = open === x.id
           const unsaved = JSON.stringify(draft[x.id]) !== JSON.stringify(settings[x.id])
           return (
-            <section key={x.id} className="overflow-hidden rounded-[8px] border border-stroke-section">
+            <section key={x.id} className="border-b border-stroke-subsection">
               {/* header: the row toggles the section; Save sits at the top while it's open */}
-              <div className={`flex items-center gap-2 pr-3 hover:bg-surface-hover-l1-hover ${isOpen ? 'border-b border-stroke-subsection' : ''}`}>
+              <div className={`flex items-center gap-2 pr-4 hover:bg-surface-hover-l1-hover ${isOpen ? 'border-b border-stroke-subsection' : ''}`}>
                 <button onClick={() => setOpen(isOpen ? null : x.id)} aria-expanded={isOpen}
                   className="flex min-w-0 flex-1 items-center gap-2 py-3 pl-4 text-left">
                   {isOpen ? <CaretDown size={14} className="text-icon-default" /> : <CaretRight size={14} className="text-icon-default" />}
@@ -147,7 +148,7 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
               {isOpen && <div className="px-4 pb-3 pt-1"><ScopeBody label={x.label} cfg={draft[x.id]} onChange={(p) => setScope(x.id, p)} /></div>}
             </section>
           )
-        })}
+        })}</div>}
 
       </div>
 
