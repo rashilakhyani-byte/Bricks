@@ -235,7 +235,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                   {/* name with its description underneath, both required like the old form */}
                   <div className="min-w-0 pl-4 pr-1">
                     <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={b.name.trim() ? null : 'Enter a name.'} />
-                    <TextInput ariaLabel="Rule description" secondary value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} placeholder="Description"
+                    <TextInput ariaLabel="Rule description" secondary tip value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} placeholder="Description"
                       error={b.description.trim() ? null : 'Enter a description.'} />
                   </div>
                   <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={pathErr(b.pattern)} /></div>

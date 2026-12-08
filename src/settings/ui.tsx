@@ -122,17 +122,29 @@ function useField() {
     : { inRow, encrypted, field: boxField, fieldError: boxError, pad: 'px-2.5', padL: 'pl-2.5' }
 }
 
-export function TextInput({ value, onChange, placeholder, mono, secondary, suffix, error, disabled, type = 'text', ariaLabel }: {
+export function TextInput({ value, onChange, placeholder, mono, secondary, suffix, error, disabled, type = 'text', ariaLabel, tip }: {
   value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; secondary?: boolean; suffix?: ReactNode; error?: string | null; disabled?: boolean; type?: string; ariaLabel?: string
+  /* show the full value in a tooltip on hover when it's cut off */
+  tip?: boolean
 }) {
   const { inRow, field, fieldError, pad, padL } = useField()
+  const input = useRef<HTMLInputElement>(null)
+  const [cut, setCut] = useState(false)
+  const check = () => { const el = input.current; setCut(!!el && el.scrollWidth > el.clientWidth) }
   return (
-    <div>
+    <div className={tip ? 'group/tip relative' : ''} onMouseEnter={tip ? check : undefined}>
       <label className={`${error ? fieldError : field} ${disabled ? 'opacity-60' : ''}`}>
-        <input value={value} type={type} disabled={disabled} aria-label={ariaLabel} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-          className={`h-full min-w-0 flex-1 bg-transparent ${pad} outline-none placeholder:text-text-default-disabled ${secondary ? 'text-text-default-subdued' : 'text-text-default-regular'} ${mono ? 'font-mono text-interface-body-s-normal' : secondary ? 'text-interface-body-s-normal' : 'text-interface-body-m-normal'}`} />
+        <input ref={input} value={value} type={type} disabled={disabled} aria-label={ariaLabel} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+          className={`h-full min-w-0 flex-1 bg-transparent ${pad} text-ellipsis outline-none placeholder:text-text-default-disabled ${secondary ? 'text-text-default-subdued' : 'text-text-default-regular'} ${mono ? 'font-mono text-interface-body-s-normal' : secondary ? 'text-interface-body-s-normal' : 'text-interface-body-m-normal'}`} />
         {suffix && <span className="shrink-0 pr-2.5 text-interface-body-s-normal text-text-default-subdued">{suffix}</span>}
       </label>
+      {tip && cut && value && (
+        <span role="tooltip"
+          className="pointer-events-none invisible absolute left-0 top-full z-30 mt-1 w-max max-w-72 whitespace-normal break-words rounded-[2px] bg-surface-tooltip px-3 py-2 text-interface-body-m-normal font-normal text-text-default-static opacity-0 transition-opacity group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:!invisible">
+          {value}
+          <span aria-hidden className="absolute bottom-full left-[14px] h-0 w-0 border-x-[5px] border-b-[4px] border-x-transparent border-b-surface-tooltip" />
+        </span>
+      )}
       {error && <p className={`mt-1 text-interface-body-s-light text-text-color-red ${inRow ? `pb-1.5 ${padL}` : ''}`}>{error}</p>}
     </div>
   )
