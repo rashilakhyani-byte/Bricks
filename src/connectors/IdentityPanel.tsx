@@ -94,7 +94,7 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
                 className="grid h-7 w-7 place-items-center rounded-[4px] text-icon-default hover:bg-surface-hover-l1-hover"><PencilSimple size={16} /></button>
             )}
           </div>
-          <div className={`-mx-4 mt-3 border-t border-stroke-subsection px-4 ${editing ? '' : 'border-b'}`}>
+          <div className="-mx-4 mt-3 border-y border-stroke-subsection px-4">
           {editing ? (
             <>
               <Row label="Provider" required error={tried ? errs.provider : null}>
@@ -127,7 +127,7 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
 
         {/* ── Workspace + Devportal: collapsible sections, each saves on its own ── */}
         {/* full-bleed rows under the connection: no boxes, just 1px lines; the connection's bottom line is the first divider */}
-        {conn && !editing && <div className="-mx-4 !mt-0">{SCOPES.map((x) => {
+        {conn && <div className="-mx-4 !mt-0">{SCOPES.map((x) => {
           const isOpen = open === x.id
           const unsaved = JSON.stringify(draft[x.id]) !== JSON.stringify(settings[x.id])
           return (
