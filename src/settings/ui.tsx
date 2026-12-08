@@ -122,15 +122,15 @@ function useField() {
     : { inRow, encrypted, field: boxField, fieldError: boxError, pad: 'px-2.5', padL: 'pl-2.5' }
 }
 
-export function TextInput({ value, onChange, placeholder, mono, suffix, error, disabled, type = 'text', ariaLabel }: {
-  value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; suffix?: ReactNode; error?: string | null; disabled?: boolean; type?: string; ariaLabel?: string
+export function TextInput({ value, onChange, placeholder, mono, secondary, suffix, error, disabled, type = 'text', ariaLabel }: {
+  value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; secondary?: boolean; suffix?: ReactNode; error?: string | null; disabled?: boolean; type?: string; ariaLabel?: string
 }) {
   const { inRow, field, fieldError, pad, padL } = useField()
   return (
     <div>
       <label className={`${error ? fieldError : field} ${disabled ? 'opacity-60' : ''}`}>
         <input value={value} type={type} disabled={disabled} aria-label={ariaLabel} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-          className={`h-full min-w-0 flex-1 bg-transparent ${pad} text-text-default-regular outline-none placeholder:text-text-default-disabled ${mono ? 'font-mono text-interface-body-s-normal' : 'text-interface-body-m-normal'}`} />
+          className={`h-full min-w-0 flex-1 bg-transparent ${pad} outline-none placeholder:text-text-default-disabled ${secondary ? 'text-text-default-subdued' : 'text-text-default-regular'} ${mono ? 'font-mono text-interface-body-s-normal' : secondary ? 'text-interface-body-s-normal' : 'text-interface-body-m-normal'}`} />
         {suffix && <span className="shrink-0 pr-2.5 text-interface-body-s-normal text-text-default-subdued">{suffix}</span>}
       </label>
       {error && <p className={`mt-1 text-interface-body-s-light text-text-color-red ${inRow ? `pb-1.5 ${padL}` : ''}`}>{error}</p>}
