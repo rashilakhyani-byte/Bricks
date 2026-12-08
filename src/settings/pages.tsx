@@ -48,6 +48,7 @@ export function PlaceholderPage({ label }: { label: string }) {
 
 
 /* ── Workspace Config ─────────────────────────────────────────── */
+const ANY_METHOD = 'ANY'
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']
 const PERIODS = [7, 14, 30, 60, 90].map((d) => ({ value: String(d), label: `${d} days` }))
 
@@ -56,26 +57,30 @@ const BLOCK_COLS = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.85f
 function MethodPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
+  /* "Any method" is its own choice: picking it clears the others, picking a method clears it */
+  const any = value.includes(ANY_METHOD)
   const toggle = (m: string) => onChange(value.includes(m) ? value.filter((x) => x !== m) : HTTP_METHODS.filter((x) => x === m || value.includes(x)))
+  const opts = [ANY_METHOD, ...HTTP_METHODS]
+  const pick = (m: string) => m === ANY_METHOD ? onChange(any ? [] : [ANY_METHOD]) : any ? onChange([m]) : toggle(m)
   return (
     <div>
       <button ref={anchor} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label="Method"
         className={`-ml-3 flex min-h-8 w-[calc(100%+12px)] flex-wrap items-center gap-1 rounded-[4px] py-1 pl-3 pr-2 text-left hover:bg-surface-default-underground ${open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : !value.length ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : ''}`}>
-        {value.length ? value.map((m) => <Tag key={m}>{m}</Tag>) : <span className="flex-1 text-interface-body-m-normal text-text-default-disabled">Select</span>}
+        {value.length ? value.map((m) => <Tag key={m}>{m === ANY_METHOD ? 'Any method' : m}</Tag>) : <span className="flex-1 text-interface-body-m-normal text-text-default-disabled">Select</span>}
         <CaretDown size={14} className="ml-auto shrink-0 text-icon-subtle" />
       </button>
       {!value.length && <p className="mt-1 pb-1.5 pl-0 text-interface-body-s-light text-text-color-red">Pick at least one.</p>}
       {open && (
         <Popover anchor={anchor} width="anchor" minWidth={180} onClose={() => setOpen(false)}>
           <ul role="listbox" aria-multiselectable aria-label="Methods" className="p-1">
-            {HTTP_METHODS.map((m) => {
+            {opts.map((m) => {
               const on = value.includes(m)
               return (
-                <li key={m}>
-                  <button type="button" role="option" aria-selected={on} onClick={() => toggle(m)}
+                <li key={m} className={m === ANY_METHOD ? 'mb-1 border-b border-stroke-subsection pb-1' : ''}>
+                  <button type="button" role="option" aria-selected={on} onClick={() => pick(m)}
                     className="flex h-8 w-full items-center gap-2 rounded-[3px] px-2 text-left text-interface-body-m-normal text-text-default-regular hover:bg-surface-hover-l1-hover">
                     <span className={`grid h-4 w-4 place-items-center rounded-[3px] border ${on ? 'border-transparent bg-surface-default-action text-text-default-static' : 'border-stroke-field-border-default'}`}>{on && <Check size={11} weight="bold" />}</span>
-                    <span className="font-mono text-interface-body-s-normal">{m}</span>
+                    {m === ANY_METHOD ? <span>Any method</span> : <span className="font-mono text-interface-body-s-normal">{m}</span>}
                   </button>
                 </li>
               )
