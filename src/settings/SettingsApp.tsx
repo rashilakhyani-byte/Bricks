@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BookOpen, Briefcase, MoonStars, SidebarSimple } from '@phosphor-icons/react'
 import { RAIL_TX as RAIL } from '../txlogs/rail'
 import { ALL_ITEMS, NAV, type PageId, type Store, STORE_DEFAULTS } from './data'
+import { AccountMenu } from './AccountMenu'
 import { Toast } from './Toast'
 import { TOAST_MS } from './toastConfig'
 import { ApiKeyPage, EnvironmentsPage, PartnersPage, PlaceholderPage, ProductsPage, ProfilePage, WorkspacePage } from './pages'
@@ -52,7 +53,7 @@ export function SettingsApp() {
         </span>
         <span className="flex items-center gap-2.5">
           <span className="grid h-6 w-6 place-items-center rounded-[3px] hover:bg-surface-hover-l1-hover"><BookOpen size={16} className="text-icon-subtle" /></span>
-          <span className="grid h-7 w-7 place-items-center rounded-full border border-stroke-active bg-mds-gray-500 text-interface-body-m-normal text-text-default-static">R</span>
+          <AccountMenu active />
         </span>
       </header>
 

@@ -7,6 +7,7 @@ import { type LlmConn, LlmPanel } from './LlmPanel'
 import { IdentityPanel, Logo } from './IdentityPanel'
 import { SSO_DEFAULTS, type SsoConnection, type SsoSettings, providerName } from './identity'
 import { btnClass } from '../settings/button'
+import { AccountMenu } from '../settings/AccountMenu'
 import { Toast } from '../settings/Toast'
 import { TOAST_MS, type ToastTone } from '../settings/toastConfig'
 
@@ -80,7 +81,7 @@ export function ConnectorsApp() {
         </span>
         <span className="flex items-center gap-2.5">
           <span className="grid h-6 w-6 place-items-center rounded-[3px] hover:bg-surface-hover-l1-hover"><BookOpen size={16} className="text-icon-subtle" /></span>
-          <a href="settings.html" title="Settings" aria-label="Open Settings" className="grid h-7 w-7 place-items-center rounded-full border border-stroke-section bg-mds-gray-500 text-interface-body-m-normal text-text-default-static hover:border-stroke-active">R</a>
+          <AccountMenu />
         </span>
       </header>
 
