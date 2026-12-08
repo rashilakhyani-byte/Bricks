@@ -82,11 +82,19 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* ── Connection ─────────────────────────────── */}
-        <Section title="Connection" flush={!editing} desc={editing ? 'Choose your identity provider and add the app credentials from it.' : undefined}
-          action={!editing && conn && (
-            <button onClick={() => setEditing(true)} aria-label="Edit connection" title="Edit connection"
-              className="-my-2 grid h-7 w-7 place-items-center rounded-[4px] text-icon-default hover:bg-surface-hover-l1-hover"><PencilSimple size={16} /></button>
-          )}>
+        {/* no container: heading, then the fields and CTAs sit straight in the panel as full-bleed rows split by 1px lines */}
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-interface-body-m-heavy text-text-default-regular">Connection</h3>
+              {editing && <p className="mt-0.5 text-interface-body-s-light text-text-default-subdued">Choose your identity provider and add the app credentials from it.</p>}
+            </div>
+            {!editing && conn && (
+              <button onClick={() => setEditing(true)} aria-label="Edit connection" title="Edit connection"
+                className="grid h-7 w-7 place-items-center rounded-[4px] text-icon-default hover:bg-surface-hover-l1-hover"><PencilSimple size={16} /></button>
+            )}
+          </div>
+          <div className={`-mx-4 mt-3 border-t border-stroke-subsection px-4 ${editing ? '' : 'border-b'}`}>
           {editing ? (
             <>
               <Row label="Provider" required error={tried ? errs.provider : null}>
@@ -102,7 +110,7 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
                   placeholder={conn ? `••••••••${conn.secretLast4}` : 'Paste the client secret'}
                   className={`${inputCls(tried && !!errs.secret)} pr-24 font-mono text-interface-body-s-normal placeholder:font-sans`} />
               </Row>
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="-mx-4 flex justify-end gap-2 border-t border-stroke-subsection px-4 py-3">
                 <Button onClick={cancelEdit}>Cancel</Button>
                 <Button kind="primary" onClick={saveConn}>{conn ? 'Save changes' : 'Save connection'}</Button>
               </div>
@@ -114,7 +122,8 @@ export function IdentityPanel({ conn, settings, onClose, onSaveConn, onSaveSetti
               <Row plain label="Client Secret" encrypted><span className="flex h-9 items-center font-mono text-interface-body-s-normal text-text-default-subtle">••••••••{conn.secretLast4}</span></Row>
             </>
           )}
-        </Section>
+          </div>
+        </div>
 
         {/* ── Workspace + Devportal: collapsible sections, each saves on its own ── */}
         {conn && !editing && SCOPES.map((x) => {
