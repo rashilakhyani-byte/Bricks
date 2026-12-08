@@ -200,6 +200,73 @@ export function Select<T extends string>({ value, onChange, options, disabled, a
   )
 }
 
+/* period dropdown where "Custom" turns the value itself into a number field, so the cell
+   always reads "<n> days ⌄" — same shape as a preset, no second line */
+export function PeriodSelect({ value, onChange, presets, min, max, ariaLabel, unit = 'days' }: {
+  value: { kind: 'preset' | 'custom'; days: number } | null
+  onChange: (v: { kind: 'preset' | 'custom'; days: number }) => void
+  presets: number[]; min: number; max: number; ariaLabel: string; unit?: string
+}) {
+  const { padL } = useField()
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLDivElement>(null)
+  const num = useRef<HTMLInputElement>(null)
+  const custom = value?.kind === 'custom'
+  const [text, setText] = useState(String(value?.days ?? ''))
+  useEffect(() => { if (custom) setText(String(value!.days)) }, [custom]) // eslint-disable-line react-hooks/exhaustive-deps
+  const n = Number(text)
+  const err = custom && (text === '' || n < min || n > max) ? `Enter a number from ${min} to ${max}.` : null
+  const opts = [...presets.map((d) => ({ key: String(d), label: `${d} ${unit}` })), { key: 'custom', label: 'Custom' }]
+  const sel = !value ? '' : custom ? 'custom' : String(value.days)
+  const choose = (k: string) => {
+    setOpen(false)
+    if (k !== 'custom') return onChange({ kind: 'preset', days: Number(k) })
+    const d = value?.days ?? 45
+    setText(String(d)); onChange({ kind: 'custom', days: d })
+    setTimeout(() => { num.current?.focus(); num.current?.select() })
+  }
+  const box = `-ml-3 inline-flex h-8 max-w-[calc(100%+12px)] items-center gap-2 rounded-[4px] ${padL} pr-2.5 hover:bg-surface-default-underground ${err ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : 'focus-within:bg-surface-default-underground focus-within:outline focus-within:outline-1 focus-within:-outline-offset-1 focus-within:outline-stroke-active'}`
+  return (
+    <div>
+      <div ref={anchor} className={box}>
+        {custom ? (
+          <label className="flex min-w-0 items-center gap-1 text-interface-body-m-normal text-text-default-regular">
+            <input ref={num} aria-label={ariaLabel} inputMode="numeric" value={text} style={{ width: `${Math.max(text.length, 1)}ch` }}
+              onChange={(e) => { const c = e.target.value.replace(/[^0-9]/g, '').slice(0, 4); setText(c); const x = Number(c); if (c !== '' && x >= min && x <= max) onChange({ kind: 'custom', days: x }) }}
+              className="min-w-0 bg-transparent outline-none" />
+            <span>{unit}</span>
+          </label>
+        ) : (
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open}
+            className={`min-w-0 truncate text-left text-interface-body-m-normal ${value ? 'text-text-default-regular' : 'text-text-default-disabled'}`}>
+            {value ? `${value.days} ${unit}` : 'Select a period'}
+          </button>
+        )}
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-label={`${ariaLabel} options`} aria-haspopup="listbox" aria-expanded={open}
+          className="grid shrink-0 place-items-center text-icon-subtle">
+          <CaretDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      {err && <p className="mt-1 pb-1.5 text-interface-body-s-light text-text-color-red">{err}</p>}
+      {open && (
+        <Popover anchor={anchor} width="anchor" minWidth={200} onClose={() => setOpen(false)}>
+          <ul role="listbox" aria-label={ariaLabel} className="p-1">
+            {opts.map((o) => (
+              <li key={o.key}>
+                <button type="button" role="option" aria-selected={sel === o.key} onClick={() => choose(o.key)}
+                  className={`flex h-8 w-full items-center gap-2 rounded-[3px] px-2 text-left text-interface-body-m-normal text-text-default-regular hover:bg-surface-hover-l1-hover ${sel === o.key ? 'bg-surface-color-blue-default-subtle' : ''}`}>
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {sel === o.key && <Check size={14} className="shrink-0 text-text-color-blue" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Popover>
+      )}
+    </div>
+  )
+}
+
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}

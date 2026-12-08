@@ -9,7 +9,7 @@ import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
   type BlockedApi, CLIENT_ID, CLIENT_SECRET, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
-import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, PlainFields, Row, SaveBar, SecretInput, Select, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
+import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, PeriodSelect, PlainFields, Row, SaveBar, SecretInput, Select, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
 /* ── Profile (unchanged from preprod) ─────────────────────────── */
 export function ProfilePage() {
@@ -50,7 +50,7 @@ export function PlaceholderPage({ label }: { label: string }) {
 /* ── Workspace Config ─────────────────────────────────────────── */
 const ANY_METHOD = 'ANY'
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']
-const PERIODS = [7, 14, 30, 60, 90].map((d) => ({ value: String(d), label: `${d} days` }))
+const PERIOD_DAYS = [7, 14, 30, 60, 90]
 
 const BLOCK_COLS = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.85fr)_52px_minmax(0,1.05fr)_44px]'
 /* several HTTP methods per rule, shown as 3px-radius tags; list drops below like Select */
@@ -274,7 +274,6 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 </div>
               )}
               {cleanDraft.map((r, i) => {
-                const custom = r.range?.kind === 'custom'
                 return (
                   <div key={r.moduleId} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
@@ -282,13 +281,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                         options={MODULES.filter((m) => m.id === r.moduleId || !cleanDraft.some((x) => x.moduleId === m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
-                      <Select ariaLabel="Keep data for" value={!r.range ? '' : custom ? 'custom' : String(r.range.days)} placeholder="Select a period"
-                        onChange={(v) => setRule(i, { range: v === 'custom' ? { kind: 'custom', days: r.range?.days ?? 45 } : { kind: 'preset', days: Number(v) } })}
-                        options={[...PERIODS, { value: 'custom', label: 'Custom' }]} />
-                      {custom && (
-                        <NumberInput ariaLabel="Days to keep" value={r.range!.days} min={1} max={90} suffix="days"
-                          onChange={(d) => setRule(i, { range: { kind: 'custom', days: d } })} />
-                      )}
+                      <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}
+                        onChange={(range) => setRule(i, { range })} />
                     </div>
                     <Stamp user={r.createdBy} at={r.createdAt} />
                     <Stamp user={r.modifiedBy} at={r.modifiedAt} />
