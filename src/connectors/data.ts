@@ -66,7 +66,7 @@ export const CATEGORIES = [
   { id: 'llm', label: 'LLM', desc: 'The language model behind APIwiz AI features.' },
   { id: 'infra', label: 'Infrastructure and Services', desc: 'Runtime services, like policy engines.' },
   { id: 'messaging', label: 'Messaging and Queues', desc: 'Stream API events and logs to your brokers.' },
-  { id: 'database', label: 'Database', desc: 'Data stores APIwiz reads from and caches in.' },
+  { id: 'database', label: 'Database', desc: 'Fetch schemas from your databases, and cache in Redis.' },
 ] as const
 export type CategoryId = (typeof CATEGORIES)[number]['id']
 
@@ -108,6 +108,12 @@ export const CONNECTORS: Record<CategoryId, Connector[]> = {
     { id: 'foundry', name: 'Microsoft Foundry', desc: 'Use models deployed in your Azure Foundry resource', icon: Sparkle, tone: 'blue', cta: 'Connect' },
   ],
   database: [
+    { id: 'mongodb', name: 'MongoDB', desc: 'Fetch schemas from MongoDB', icon: Database, tone: 'success', cta: 'Connect' },
+    { id: 'mysql', name: 'MySQL', desc: 'Fetch schemas from MySQL', icon: Database, tone: 'blue', cta: 'Connect' },
+    { id: 'postgresql', name: 'PostgreSQL', desc: 'Fetch schemas from PostgreSQL', icon: Database, tone: 'blue', cta: 'Connect' },
+    { id: 'azuresql', name: 'Azure SQL', desc: 'Fetch schemas from Azure SQL', icon: Database, tone: 'blue', cta: 'Connect' },
+    { id: 'oracledb', name: 'Oracle DB', desc: 'Fetch schemas from Oracle DB', icon: Database, tone: 'red', cta: 'Connect' },
+    { id: 'mssql', name: 'Microsoft SQL', desc: 'Fetch schemas from Microsoft SQL Server', icon: Database, tone: 'red', cta: 'Connect' },
     { id: 'redis', name: 'Redis', desc: 'Cache API data and sessions in Redis', icon: Database, tone: 'red', cta: 'Connect' },
   ],
   /* one tile; the provider (Azure AD, Ping Identity, Keycloak, Okta) is picked inside the side sheet */
