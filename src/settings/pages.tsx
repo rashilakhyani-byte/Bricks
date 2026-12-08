@@ -274,14 +274,12 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 </div>
               )}
               {cleanDraft.map((r, i) => {
-                const mod = MODULES.find((m) => m.id === r.moduleId)
                 const custom = r.range?.kind === 'custom'
                 return (
                   <div key={r.moduleId} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
                       <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(i, { moduleId: v })}
                         options={MODULES.filter((m) => m.id === r.moduleId || !cleanDraft.some((x) => x.moduleId === m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
-                      {mod && <p className="pb-1.5 text-interface-body-s-light text-text-default-subdued">{mod.desc}.</p>}
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <Select ariaLabel="Keep data for" value={!r.range ? '' : custom ? 'custom' : String(r.range.days)} placeholder="Select a period"
@@ -291,7 +289,6 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                         <NumberInput ariaLabel="Days to keep" value={r.range!.days} min={1} max={90} suffix="days"
                           onChange={(d) => setRule(i, { range: { kind: 'custom', days: d } })} />
                       )}
-                      {r.range && <p className="pb-1.5 text-interface-body-s-light text-text-default-subdued">Data older than {r.range.days} day{r.range.days === 1 ? '' : 's'} is removed.</p>}
                     </div>
                     <Stamp user={r.createdBy} at={r.createdAt} />
                     <Stamp user={r.modifiedBy} at={r.modifiedAt} />
