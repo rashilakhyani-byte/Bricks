@@ -7,9 +7,9 @@ import { MODULES, moduleLabel } from '../connectors/data'
 import { Popover } from '../connectors/Popover'
 import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
-  type BlockedApi, CLIENT_ID, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
+  type BlockedApi, CLIENT_ID, CLIENT_SECRET, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
-import { Button, Card, CopyButton, NumberInput, Row, SaveBar, SecretInput, Select, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
+import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, Row, SaveBar, SecretInput, Select, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
 /* ── Profile (unchanged from preprod) ─────────────────────────── */
 export function ProfilePage() {
@@ -99,6 +99,19 @@ function Stamp({ user, at }: { user?: string; at?: string }) {
   )
 }
 
+type WsTab = 'general' | 'security' | 'auth' | 'data' | 'integrations'
+const WS_TABS: { id: WsTab; label: string }[] = [
+  { id: 'general', label: 'General' }, { id: 'security', label: 'Security' }, { id: 'auth', label: 'Auth configuration' },
+  { id: 'data', label: 'Data & capture' }, { id: 'integrations', label: 'Integrations' },
+]
+const WS_TAB_FIELDS: Record<WsTab, (keyof WorkspaceConfig)[]> = {
+  general: ['analyticsHeader', 'plusAddressing'],
+  security: ['twoFactor', 'otpTimeLimit', 'otpLength', 'otpRetryCount', 'sessionTimeout'],
+  auth: ['passwordExpiry', 'passwordExpiryAlert', 'passwordMaxRetries', 'multipleSessions'],
+  data: ['blocked'],
+  integrations: ['docuwizSync', 'docuwizUrl'],
+}
+
 export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   saved: WorkspaceConfig; cleanup: CleanupRule[]; onSave: (v: WorkspaceConfig) => void; onSaveCleanup: (r: CleanupRule[]) => void
 }) {
@@ -120,9 +133,20 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
   const [k, setK] = useState(0) // remount number inputs on discard
+  /* each tab owns some fields; its dot shows unsaved changes, or red when something there needs fixing */
+  const [tab, setTab] = useState<WsTab>('general')
+  const errs: Record<WsTab, boolean> = {
+    general: !!headerErr, security: false, auth: !!alertErr,
+    data: draft.blocked.some(ruleErr) || cleanDraft.some((r) => !r.range), integrations: !!docuwizErr,
+  }
+  const dirty = (t: WsTab) => (t === 'data' && cleanChanged) || changed.some((f) => WS_TAB_FIELDS[t].includes(f))
   return (
     <div className="space-y-5" key={k}>
-      <Card id="ws-general" title="General" desc="How APIwiz reads your APIs.">
+      <Slot id="page-tabs">
+        <PageTabs value={tab} onChange={setTab}
+          tabs={WS_TABS.map((t) => ({ ...t, dot: errs[t.id] ? 'error' : dirty(t.id) ? 'changed' : undefined }))} />
+      </Slot>
+      {tab === 'general' && <Card id="ws-general" title="General" desc="How APIwiz reads your APIs.">
         <Row label="App analytics header" required flush help={<>
           The request header that names the calling app. API Insights groups traffic by its value.
           <span className="mt-2 block text-interface-labels-xxs-normal uppercase tracking-wide opacity-70">Example request</span>
@@ -133,9 +157,9 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         <Row label="Allow email plus addressing" help="Let people register with emails that contain a plus tag, like alex+xyz123@domain.com.">
           <Toggle label="Allow email plus addressing" checked={draft.plusAddressing} onChange={(v) => set('plusAddressing', v)} />
         </Row>
-      </Card>
+      </Card>}
 
-      <Card id="ws-security" title="Security" desc="Sign-in checks and idle sign-out.">
+      {tab === 'security' && <Card id="ws-security" title="Security" desc="Sign-in checks and idle sign-out.">
         {/* the OTP settings hang off the toggle: one block (no divider after the toggle), indented on a guide line */}
         <div>
         <Row label="Two-factor authentication" help="Everyone enters a one-time code after their password." flush={draft.twoFactor}>
@@ -156,9 +180,9 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         <Row label="Session timeout" help="Sign people out after this long idle." flush>
           <NumberInput ariaLabel="Session timeout" value={draft.sessionTimeout} onChange={(v) => set('sessionTimeout', v)} min={5} max={1440} suffix="minutes" />
         </Row>
-      </Card>
+      </Card>}
 
-      <Card id="ws-auth" title="Auth configuration" desc="Password rules and sessions.">
+      {tab === 'auth' && <Card id="ws-auth" title="Auth configuration" desc="Password rules and sessions.">
         <Row label="Password expiry" required help="People must change their password after this long." flush>
           <NumberInput ariaLabel="Password expiry" value={draft.passwordExpiry} onChange={(v) => set('passwordExpiry', v)} min={1} max={365} suffix="days" />
         </Row>
@@ -172,12 +196,13 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         <Row label="Multiple user sessions" help="Let one person stay signed in on several devices.">
           <Toggle label="Multiple user sessions" checked={draft.multipleSessions} onChange={(v) => set('multipleSessions', v)} />
         </Row>
-      </Card>
+      </Card>}
 
-      <Card id="ws-data" title="Data & capture" desc="What gets recorded, and for how long.">
-        {/* rules as a small table across the card — one rule per line, columns line up */}
-          <Row stack label="Block API capturing" help="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*">
-            <p className="-mt-1 mb-2 text-interface-body-s-light text-text-default-subdued">Calls that match a rule's path pattern and method aren't recorded while the rule is on.</p>
+      {tab === 'data' && <>
+      {/* rules as a small table across the card — one rule per line, columns line up */}
+      <Card id="ws-block" title="Block API capturing" desc="Calls that match a rule's path pattern and method aren't recorded while the rule is on."
+        action={<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" />}>
+          <div className="py-4">
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${BLOCK_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
                 <span className="truncate px-4 py-2">Name</span><span className="truncate px-4 py-2">Path pattern</span><span className="truncate px-4 py-2">Method</span>
@@ -205,10 +230,12 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 <Button kind="ghost" icon={<Plus size={16} />} onClick={() => set('blocked', [...draft.blocked, { id: `b${Date.now()}`, name: '', description: '', pattern: '', methods: [], blocking: true, createdBy: CURRENT_USER, createdAt: new Date().toISOString() }])}>Add rule</Button>
               </div>
             </div>
-          </Row>
-        {/* pick module and period right in the table */}
-          <Row stack label="Data cleanup" help="Runs every day at 00:00. Anything older than the period you keep is removed.">
-            <p className="-mt-1 mb-2 text-interface-body-s-light text-text-default-subdued">Removes old data from the modules you choose. Deleted data can't be recovered.</p>
+          </div>
+      </Card>
+      {/* pick module and period right in the table */}
+      <Card id="ws-cleanup" title="Data cleanup" desc="Removes old data from the modules you choose. Deleted data can't be recovered."
+        action={<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." />}>
+          <div className="py-4">
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${CLEAN_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
                 <span className="truncate px-4 py-2">Module</span><span className="truncate px-4 py-2">Keep data for</span>
@@ -259,10 +286,11 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 </div>
               )}
             </div>
-          </Row>
+          </div>
       </Card>
+      </>}
 
-      <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products.">
+      {tab === 'integrations' && <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products.">
         <Row label="Docuwiz reference sync" help="Push references to Docuwiz when they're published.">
           <Toggle label="Docuwiz reference sync" checked={draft.docuwizSync} onChange={(v) => set('docuwizSync', v)} />
         </Row>
@@ -272,7 +300,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
               suffix="Last synced today at 09:42" />
           </Row>
         )}
-      </Card>
+      </Card>}
 
       <SaveBar count={changed.length + (cleanChanged ? 1 : 0)} onDiscard={() => { reset(); setCleanDraft(cleanup); setK((x) => x + 1) }}
         onSave={() => { if (changed.length) onSave(draft); if (cleanChanged) onSaveCleanup(cleanDraft) }} disabled={invalid} />
@@ -748,6 +776,9 @@ export function ApiKeyPage() {
             <span className="flex-1 truncate font-mono text-interface-body-s-normal text-text-default-subtle">{CLIENT_ID}</span>
             <span className="flex opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"><CopyButton text={CLIENT_ID} /></span>
           </div>
+        </Row>
+        <Row label="Client secret" encrypted help="Sent with the Client ID to prove the call comes from you. Keep it private." flush>
+          <SecretInput readOnly ariaLabel="Client secret" value={CLIENT_SECRET} />
         </Row>
       </Card>
     </div>

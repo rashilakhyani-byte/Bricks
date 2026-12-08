@@ -114,6 +114,8 @@ export function SettingsApp() {
               {/* pages portal their Discard / Save changes here */}
               <div id="page-actions" className="flex shrink-0 items-center" />
             </div>
+            {/* pages with tabs portal their tab strip here */}
+            <div id="page-tabs" className="shrink-0" />
             <main className="min-h-0 flex-1 overflow-y-auto bg-surface-default-underground">
               <div className="mx-auto max-w-[840px] px-6 pt-6">
                 {body}

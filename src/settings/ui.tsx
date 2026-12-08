@@ -270,3 +270,33 @@ export function useDraft<T extends Record<string, unknown>>(saved: T) {
   const set = <K extends keyof T>(k: K, v: T[K]) => setDraft((d) => ({ ...d, [k]: v }))
   return { draft, set, changed, reset: () => setDraft(saved), setDraft }
 }
+
+/* render children into a slot in the page chrome (e.g. #page-tabs under the header) */
+export function Slot({ id, children }: { id: string; children: ReactNode }) {
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  useEffect(() => { setEl(document.getElementById(id)) }, [id])
+  return el ? createPortal(children, el) : null
+}
+
+/* MDS simple tabs: text tabs on a strip, active one blue with a 2px underline.
+   A dot flags a tab with unsaved changes (blue) or a field that needs fixing (red). */
+export function PageTabs<T extends string>({ tabs, value, onChange }: {
+  tabs: { id: T; label: string; dot?: 'changed' | 'error' }[]; value: T; onChange: (v: T) => void
+}) {
+  return (
+    <div role="tablist" className="flex gap-1 border-b border-stroke-section bg-surface-default-l1 px-2">
+      {tabs.map((t) => {
+        const on = t.id === value
+        return (
+          <button key={t.id} role="tab" aria-selected={on} onClick={() => onChange(t.id)}
+            className={`relative flex h-10 items-center gap-1.5 px-3 text-interface-body-m-normal ${on ? 'text-text-color-blue' : 'text-text-default-subtle hover:text-text-default-regular'}`}>
+            {t.label}
+            {t.dot && <span title={t.dot === 'error' ? 'Needs fixing' : 'Unsaved changes'}
+              className={`h-1.5 w-1.5 rounded-full ${t.dot === 'error' ? 'bg-surface-color-red-default-regular' : 'bg-surface-default-action'}`} />}
+            {on && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-surface-default-action" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
