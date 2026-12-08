@@ -329,8 +329,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         action={draft.docuwizSync ? <TestConnection onTest={testDocuwiz} state={dwTest} /> : undefined}>
         {/* the Docuwiz connection fields hang off the toggle, like the OTP settings under two-factor */}
         <div>
-        <Row label="Docuwiz reference sync" help="Push references to Docuwiz when they're published." flush={draft.docuwizSync}>
-          <Toggle label="Docuwiz reference sync" checked={draft.docuwizSync} onChange={(v) => set('docuwizSync', v)} />
+        <Row label="Docuwiz" help="Push references to Docuwiz when they're published." flush={draft.docuwizSync}>
+          <Toggle label="Docuwiz" checked={draft.docuwizSync} onChange={(v) => set('docuwizSync', v)} />
         </Row>
         {draft.docuwizSync && (<SubRows>
           <Row indent label="Docuwiz URL" required help="The admin URL of your Docuwiz instance." flush>
