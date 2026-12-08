@@ -327,23 +327,23 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
 
       {tab === 'integrations' && <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products."
         action={draft.docuwizSync ? <TestConnection onTest={testDocuwiz} state={dwTest} /> : undefined}>
-        {/* the Docuwiz connection fields hang off the toggle, like the OTP settings under two-factor */}
-        <div>
-        <Row label="Docuwiz" help="Push references to Docuwiz when they're published." flush={draft.docuwizSync}>
+        {/* the Docuwiz connection fields show while the toggle is on, aligned with it */}
+        <div className="divide-y divide-stroke-subsection">
+        <Row label="Docuwiz" help="Push references to Docuwiz when they're published.">
           <Toggle label="Docuwiz" checked={draft.docuwizSync} onChange={(v) => set('docuwizSync', v)} />
         </Row>
-        {draft.docuwizSync && (<SubRows>
-          <Row indent label="Docuwiz URL" required help="The admin URL of your Docuwiz instance." flush>
+        {draft.docuwizSync && (<>
+          <Row label="Docuwiz URL" required help="The admin URL of your Docuwiz instance.">
             <TextInput ariaLabel="Docuwiz URL" value={draft.docuwizUrl} onChange={(v) => set('docuwizUrl', v.trim())} placeholder="https://admin-acme.docuwiz.io" error={docuwizErr} />
           </Row>
-          <Row indent label="Workspace Name" required help="The Docuwiz workspace references are pushed to." flush>
+          <Row label="Workspace Name" required help="The Docuwiz workspace references are pushed to.">
             <TextInput ariaLabel="Workspace Name" value={draft.docuwizWorkspace} onChange={(v) => set('docuwizWorkspace', v)} placeholder="docs-acme" error={dwWorkspaceErr} />
           </Row>
-          <Row indent label="Token" required encrypted help="An API token from Docuwiz with write access to that workspace." flush>
+          <Row label="Token" required encrypted help="An API token from Docuwiz with write access to that workspace.">
             <SecretInput ariaLabel="Docuwiz token" value={draft.docuwizToken} onChange={(v) => set('docuwizToken', v.trim())} placeholder="Paste the token" />
             {dwTokenErr && <p className="mt-1 pb-1.5 pl-3 text-interface-body-s-light text-text-color-red">{dwTokenErr}</p>}
           </Row>
-        </SubRows>)}
+        </>)}
         </div>
       </Card>}
 
