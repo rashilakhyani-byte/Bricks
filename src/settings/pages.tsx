@@ -171,26 +171,24 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
     data: draft.blocked.some(ruleErr) || cleanDraft.some((r) => !r.range), integrations: !!docuwizErr || !!dwWorkspaceErr || !!dwTokenErr,
   }
   const dirty = (t: WsTab) => (t === 'data' && cleanChanged) || changed.some((f) => WS_TAB_FIELDS[t].includes(f))
-  /* save and discard work on the open tab only; edits on other tabs wait, flagged by their dot */
-  const tabFields = changed.filter((f) => WS_TAB_FIELDS[tab].includes(f))
-  const tabClean = tab === 'data' && cleanChanged
-  const saveTab = () => {
-    if (tabFields.length) onSave({ ...saved, ...Object.fromEntries(tabFields.map((f) => [f, draft[f]])) })
-    if (tabClean) onSaveCleanup(cleanDraft)
+  /* each section saves and discards its own fields from its header; the pair shows once something there changed */
+  const sectionSave = (fields: (keyof WorkspaceConfig)[], err: boolean) => {
+    const mine = changed.filter((f) => fields.includes(f))
+    return <SaveBar inline count={mine.length} disabled={err}
+      onSave={() => onSave({ ...saved, ...Object.fromEntries(mine.map((f) => [f, draft[f]])) })}
+      onDiscard={() => { setDraft((d) => ({ ...d, ...Object.fromEntries(mine.map((f) => [f, saved[f]])) })); setK((x) => x + 1) }} />
   }
-  const discardTab = () => {
-    setDraft((d) => ({ ...d, ...Object.fromEntries(tabFields.map((f) => [f, saved[f]])) }))
-    if (tabClean) setCleanDraft(cleanup)
-    setK((x) => x + 1)
-  }
+  const tabSave = (t: WsTab) => sectionSave(WS_TAB_FIELDS[t], errs[t])
+  const blockSave = sectionSave(WS_TAB_FIELDS.data, draft.blocked.some(ruleErr))
+  const cleanupSave = <SaveBar inline count={cleanChanged ? 1 : 0} disabled={cleanDraft.some((r) => !r.range)}
+    onSave={() => onSaveCleanup(cleanDraft)} onDiscard={() => { setCleanDraft(cleanup); setK((x) => x + 1) }} />
   return (
     <div className="space-y-5" key={k}>
       <Slot id="page-tabs">
         <PageTabs value={tab} onChange={setTab}
-          actions={<SaveBar inline count={tabFields.length + (tabClean ? 1 : 0)} onDiscard={discardTab} onSave={saveTab} disabled={errs[tab]} />}
           tabs={WS_TABS.map((t) => ({ ...t, dot: errs[t.id] ? 'error' : dirty(t.id) ? 'changed' : undefined }))} />
       </Slot>
-      {tab === 'general' && <Card id="ws-general" title="General" desc="How APIwiz reads your APIs.">
+      {tab === 'general' && <Card id="ws-general" title="General" desc="How APIwiz reads your APIs." action={tabSave('general')}>
         <Row label="App analytics header" required flush help={<>
           The request header that names the calling app. API Insights groups traffic by its value.
           <span className="mt-2 block text-interface-labels-xxs-normal uppercase tracking-wide opacity-70">Example request</span>
@@ -203,7 +201,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         </Row>
       </Card>}
 
-      {tab === 'security' && <Card id="ws-security" title="Security" desc="Sign-in checks and idle sign-out.">
+      {tab === 'security' && <Card id="ws-security" title="Security" desc="Sign-in checks and idle sign-out." action={tabSave('security')}>
         {/* the OTP settings hang off the toggle: one block (no divider after the toggle), indented on a guide line */}
         <div>
         <Row label="Two-factor authentication" help="Everyone enters a one-time code after their password." flush={draft.twoFactor}>
@@ -226,7 +224,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
         </Row>
       </Card>}
 
-      {tab === 'auth' && <Card id="ws-auth" title="Auth configuration" desc="Password rules and sessions.">
+      {tab === 'auth' && <Card id="ws-auth" title="Auth configuration" desc="Password rules and sessions." action={tabSave('auth')}>
         <Row label="Password expiry" required help="People must change their password after this long." flush>
           <NumberInput ariaLabel="Password expiry" value={draft.passwordExpiry} onChange={(v) => set('passwordExpiry', v)} min={1} max={365} suffix="days" />
         </Row>
@@ -245,7 +243,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       {tab === 'data' && <>
       {/* rules as a small table across the card — one rule per line, columns line up */}
       <Card id="ws-block" title="Block API capturing" desc="Calls that match a rule's path pattern and method aren't recorded while the rule is on."
-        action={<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" />}>
+        action={<>{blockSave}<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" /></>}>
           <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${BLOCK_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
@@ -278,7 +276,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       </Card>
       {/* pick module and period right in the table */}
       <Card id="ws-cleanup" title="Data cleanup" desc="Removes old data from the modules you choose. Deleted data can't be recovered."
-        action={<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." />}>
+        action={<>{cleanupSave}<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." /></>}>
           <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${CLEAN_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
@@ -326,7 +324,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       </>}
 
       {tab === 'integrations' && <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products."
-        action={draft.docuwizSync ? <TestConnection onTest={testDocuwiz} state={dwTest} /> : undefined}>
+        action={<>{draft.docuwizSync && <TestConnection onTest={testDocuwiz} state={dwTest} />}{tabSave('integrations')}</>}>
         {/* the Docuwiz connection fields show while the toggle is on, aligned with it */}
         <div className="divide-y divide-stroke-subsection">
         <Row label="Docuwiz" help="Push references to Docuwiz when they're published.">

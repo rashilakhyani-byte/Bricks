@@ -329,8 +329,8 @@ export function SaveBar({ count, onDiscard, onSave, disabled, inline }: { count:
   useEffect(() => { setSlot(document.getElementById('page-actions')) }, [])
   if (!count || (!inline && !slot)) return null
   const bar = (
-    <span className="flex items-center gap-3">
-      <span className="flex items-center gap-2 text-interface-body-s-light text-text-default-subdued">
+    <span className="flex shrink-0 items-center gap-3 whitespace-nowrap">
+      <span className="flex items-center gap-2 whitespace-nowrap text-interface-body-s-light text-text-default-subdued">
         <span className="h-2 w-2 rounded-full bg-surface-default-action" />
         {count} unsaved change{count === 1 ? '' : 's'}
       </span>
