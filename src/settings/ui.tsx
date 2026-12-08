@@ -61,7 +61,7 @@ export function Row({ label, help, required, encrypted, flush, stack, indent, ch
    value column stays aligned with the other rows (pair with <Row indent>) */
 export function SubRows({ children }: { children: ReactNode }) {
   return (
-    <div className="relative mb-2 ml-1.5 divide-y divide-stroke-subsection border-l border-stroke-section pl-[13px]">{children}</div>
+    <div className="relative mb-2 ml-1.5 divide-y divide-stroke-subsection pl-[14px]">{children}</div>
   )
 }
 
@@ -303,4 +303,9 @@ export function PageTabs<T extends string>({ tabs, value, onChange, actions }: {
     {actions && <div className="ml-auto flex shrink-0 items-center py-1.5">{actions}</div>}
     </div>
   )
+}
+
+/* fields in a table cell use the plain row style (no stroke, fill on hover) like fields in a Row */
+export function PlainFields({ children }: { children: ReactNode }) {
+  return <RowCtx.Provider value={{ inRow: true, encrypted: false }}>{children}</RowCtx.Provider>
 }

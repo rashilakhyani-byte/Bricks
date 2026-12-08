@@ -9,7 +9,7 @@ import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
   type BlockedApi, CLIENT_ID, CLIENT_SECRET, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
-import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, Row, SaveBar, SecretInput, Select, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
+import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, PlainFields, Row, SaveBar, SecretInput, Select, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
 /* ── Profile (unchanged from preprod) ─────────────────────────── */
 export function ProfilePage() {
@@ -109,7 +109,7 @@ const WS_TAB_FIELDS: Record<WsTab, (keyof WorkspaceConfig)[]> = {
   security: ['twoFactor', 'otpTimeLimit', 'otpLength', 'otpRetryCount', 'sessionTimeout'],
   auth: ['passwordExpiry', 'passwordExpiryAlert', 'passwordMaxRetries', 'multipleSessions'],
   data: ['blocked'],
-  integrations: ['docuwizSync', 'docuwizUrl'],
+  integrations: ['docuwizSync', 'docuwizUrl', 'docuwizWorkspace', 'docuwizToken'],
 }
 
 export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
@@ -128,6 +128,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const pathErr = (p: string) => { if (!p.trim()) return 'Enter a path pattern.'; try { new RegExp(p); return null } catch { return 'Not a valid regular expression.' } }
   const ruleErr = (b: BlockedApi) => !b.name.trim() || !b.description.trim() || !!pathErr(b.pattern) || !b.methods.length
   const docuwizErr = draft.docuwizSync && !/^https?:\/\/.+/.test(draft.docuwizUrl) ? 'Enter a full URL, starting with https://' : null
+  const dwWorkspaceErr = draft.docuwizSync && !draft.docuwizWorkspace.trim() ? 'Enter the workspace name.' : null
+  const dwTokenErr = draft.docuwizSync && !draft.docuwizToken.trim() ? 'Enter a token.' : null
   const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
@@ -136,7 +138,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const [tab, setTab] = useState<WsTab>('general')
   const errs: Record<WsTab, boolean> = {
     general: !!headerErr, security: false, auth: !!alertErr,
-    data: draft.blocked.some(ruleErr) || cleanDraft.some((r) => !r.range), integrations: !!docuwizErr,
+    data: draft.blocked.some(ruleErr) || cleanDraft.some((r) => !r.range), integrations: !!docuwizErr || !!dwWorkspaceErr || !!dwTokenErr,
   }
   const dirty = (t: WsTab) => (t === 'data' && cleanChanged) || changed.some((f) => WS_TAB_FIELDS[t].includes(f))
   /* save and discard work on the open tab only; edits on other tabs wait, flagged by their dot */
@@ -214,7 +216,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       {/* rules as a small table across the card — one rule per line, columns line up */}
       <Card id="ws-block" title="Block API capturing" desc="Calls that match a rule's path pattern and method aren't recorded while the rule is on."
         action={<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" />}>
-          <div className="py-4">
+          <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${BLOCK_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
                 <span className="truncate px-4 py-2">Name</span><span className="truncate px-4 py-2">Path pattern</span><span className="truncate px-4 py-2">Method</span>
@@ -242,12 +244,12 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 <Button kind="ghost" icon={<Plus size={16} />} onClick={() => set('blocked', [...draft.blocked, { id: `b${Date.now()}`, name: '', description: '', pattern: '', methods: [], blocking: true, createdBy: CURRENT_USER, createdAt: new Date().toISOString() }])}>Add rule</Button>
               </div>
             </div>
-          </div>
+          </PlainFields></div>
       </Card>
       {/* pick module and period right in the table */}
       <Card id="ws-cleanup" title="Data cleanup" desc="Removes old data from the modules you choose. Deleted data can't be recovered."
         action={<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." />}>
-          <div className="py-4">
+          <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${CLEAN_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
                 <span className="truncate px-4 py-2">Module</span><span className="truncate px-4 py-2">Keep data for</span>
@@ -298,20 +300,29 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 </div>
               )}
             </div>
-          </div>
+          </PlainFields></div>
       </Card>
       </>}
 
       {tab === 'integrations' && <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products.">
-        <Row label="Docuwiz reference sync" help="Push references to Docuwiz when they're published.">
+        {/* the Docuwiz connection fields hang off the toggle, like the OTP settings under two-factor */}
+        <div>
+        <Row label="Docuwiz reference sync" help="Push references to Docuwiz when they're published." flush={draft.docuwizSync}>
           <Toggle label="Docuwiz reference sync" checked={draft.docuwizSync} onChange={(v) => set('docuwizSync', v)} />
         </Row>
-        {draft.docuwizSync && (
-          <Row label="Docuwiz URL" required>
-            <TextInput ariaLabel="Docuwiz URL" value={draft.docuwizUrl} onChange={(v) => set('docuwizUrl', v)} placeholder="https://docs.example.com" error={docuwizErr}
-              suffix="Last synced today at 09:42" />
+        {draft.docuwizSync && (<SubRows>
+          <Row indent label="Docuwiz URL" required help="The admin URL of your Docuwiz instance." flush>
+            <TextInput ariaLabel="Docuwiz URL" value={draft.docuwizUrl} onChange={(v) => set('docuwizUrl', v.trim())} placeholder="https://admin-acme.docuwiz.io" error={docuwizErr} />
           </Row>
-        )}
+          <Row indent label="Workspace Name" required help="The Docuwiz workspace references are pushed to." flush>
+            <TextInput ariaLabel="Workspace Name" value={draft.docuwizWorkspace} onChange={(v) => set('docuwizWorkspace', v)} placeholder="docs-acme" error={dwWorkspaceErr} />
+          </Row>
+          <Row indent label="Token" required encrypted help="An API token from Docuwiz with write access to that workspace." flush>
+            <SecretInput ariaLabel="Docuwiz token" value={draft.docuwizToken} onChange={(v) => set('docuwizToken', v.trim())} placeholder="Paste the token" />
+            {dwTokenErr && <p className="mt-1 pb-1.5 pl-3 text-interface-body-s-light text-text-color-red">{dwTokenErr}</p>}
+          </Row>
+        </SubRows>)}
+        </div>
       </Card>}
 
     </div>

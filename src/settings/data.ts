@@ -58,6 +58,8 @@ export type WorkspaceConfig = {
   blocked: BlockedApi[]
   docuwizSync: boolean
   docuwizUrl: string
+  docuwizWorkspace: string
+  docuwizToken: string
 }
 /* matches the old Block API Capturing form: no environment; regex path pattern; several methods; on/off per rule */
 export type BlockedApi = { id: string; name: string; description: string; pattern: string; methods: string[]; blocking: boolean; createdBy?: string; createdAt?: string }
@@ -78,7 +80,9 @@ export const WORKSPACE_DEFAULTS: WorkspaceConfig = {
     { id: 'b2', name: 'Health checks', description: 'Load-balancer health probes', pattern: '^/health(/.*)?$', methods: ['GET', 'HEAD'], blocking: true, createdBy: 'rashilakhyani', createdAt: '2026-11-30T14:10:00' },
   ],
   docuwizSync: true,
-  docuwizUrl: 'https://docs.acme-bank.com',
+  docuwizUrl: 'https://admin-acme.docuwiz.io',
+  docuwizWorkspace: 'docs-acme',
+  docuwizToken: 'dwz_9fK2mQ7xL4pT8vR1nB6c',
 }
 export const CLIENT_ID = 'apiwiz-ws-7f3c9a21e4b8'
 export const CLIENT_SECRET = 'sk_live_4Hc9Qe2mWv7LpX1tRz8Nb3Ys'
