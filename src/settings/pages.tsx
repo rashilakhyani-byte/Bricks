@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  Broom, CalendarBlank, CaretDown, CaretRight, Check, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
-  Trash, Warning, X,
+  Broom, CalendarBlank, CaretDown, CaretRight, Check, CheckCircle, CircleNotch, DotsSixVertical, Info, MagnifyingGlass, Package, PencilSimple, Plus,
+  PlugsConnected, Trash, Warning, X,
 } from '@phosphor-icons/react'
 import { MODULES, moduleLabel } from '../connectors/data'
 import { Popover } from '../connectors/Popover'
@@ -35,6 +35,27 @@ export function ProfilePage() {
 
 function IconBtn({ label, children, onClick }: { label: string; children: ReactNode; onClick?: () => void }) {
   return <button aria-label={label} title={label} onClick={onClick} className="grid h-7 w-7 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">{children}</button>
+}
+
+/* plug icon that checks the connection; dark tooltip on the left like the rest of the product */
+function TestConnection({ onTest, state }: { onTest: () => void; state: 'idle' | 'running' | 'ok' | 'fail' }) {
+  return (
+    <span className="flex items-center gap-2">
+      {state === 'running' && <span className="flex items-center gap-1.5 text-interface-body-s-normal text-text-default-subdued"><CircleNotch size={14} className="animate-spin" />Testing…</span>}
+      {state === 'ok' && <span className="flex items-center gap-1.5 text-interface-body-s-normal text-text-color-success"><CheckCircle size={14} weight="fill" />Connected</span>}
+      {state === 'fail' && <span className="flex items-center gap-1.5 text-interface-body-s-normal text-text-color-red"><Warning size={14} weight="fill" />Couldn't connect. Check the fields.</span>}
+      <span className="group relative inline-flex">
+        <button type="button" aria-label="Test connection" onClick={onTest} disabled={state === 'running'}
+          className="grid h-7 w-7 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover disabled:opacity-60 focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active">
+          <PlugsConnected size={16} />
+        </button>
+        <span role="tooltip" className="pointer-events-none invisible absolute right-full top-1/2 z-30 mr-2 w-max -translate-y-1/2 rounded-[2px] bg-surface-tooltip px-3 py-2 text-interface-body-m-normal text-text-default-static opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+          Test connection
+          <span aria-hidden className="absolute left-full top-1/2 h-0 w-0 -translate-y-1/2 border-y-[5px] border-l-[4px] border-y-transparent border-l-surface-tooltip" />
+        </span>
+      </span>
+    </span>
+  )
 }
 
 export function PlaceholderPage({ label }: { label: string }) {
@@ -138,6 +159,10 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
 
+  /* Docuwiz test: passes when the fields are filled in correctly; any edit clears the last result */
+  const [dwTest, setDwTest] = useState<'idle' | 'running' | 'ok' | 'fail'>('idle')
+  useEffect(() => { setDwTest('idle') }, [draft.docuwizSync, draft.docuwizUrl, draft.docuwizWorkspace, draft.docuwizToken])
+  const testDocuwiz = () => { setDwTest('running'); setTimeout(() => setDwTest(docuwizErr || dwWorkspaceErr || dwTokenErr ? 'fail' : 'ok'), 900) }
   const [k, setK] = useState(0) // remount number inputs on discard
   /* each tab owns some fields; its dot shows unsaved changes, or red when something there needs fixing */
   const [tab, setTab] = useState<WsTab>('general')
@@ -300,7 +325,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
       </Card>
       </>}
 
-      {tab === 'integrations' && <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products.">
+      {tab === 'integrations' && <Card id="ws-integrations" title="Integrations" desc="Links to other APIwiz products."
+        action={draft.docuwizSync ? <TestConnection onTest={testDocuwiz} state={dwTest} /> : undefined}>
         {/* the Docuwiz connection fields hang off the toggle, like the OTP settings under two-factor */}
         <div>
         <Row label="Docuwiz reference sync" help="Push references to Docuwiz when they're published." flush={draft.docuwizSync}>
