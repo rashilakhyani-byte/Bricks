@@ -37,19 +37,36 @@ function IconBtn({ label, children, onClick }: { label: string; children: ReactN
   return <button aria-label={label} title={label} onClick={onClick} className="grid h-7 w-7 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">{children}</button>
 }
 
-/* last cell of an editable table row: Save while the row is new or edited, Remove once it's saved */
-function RowAction({ unsaved, invalid, noun, onSave, onRemove }: { unsaved: boolean; invalid: boolean; noun: string; onSave: () => void; onRemove: () => void }) {
+/* last cell of an editable table row, right-aligned so Remove always sits in the same spot:
+   new row → Save; edited row → Save + Remove; saved row → Remove */
+function RowAction({ unsaved, isNew, invalid, noun, onSave, onRemove }: { unsaved: boolean; isNew: boolean; invalid: boolean; noun: string; onSave: () => void; onRemove: () => void }) {
   const cls = 'grid h-7 w-7 place-items-center rounded-[3px] hover:bg-surface-hover-l1-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active'
   return (
-    <div className="grid h-8 place-items-center">
-      {unsaved ? (
+    <div className="flex h-8 items-center justify-end gap-0.5 pr-2">
+      {unsaved && (
         <button key="save" type="button" aria-label={`Save ${noun}`} title={invalid ? `Complete the row to save it` : `Save ${noun}`} onClick={onSave} disabled={invalid}
           className={`${cls} text-text-color-blue disabled:cursor-not-allowed disabled:bg-transparent disabled:text-text-default-disabled`}><FloppyDisk size={16} /></button>
-      ) : (
-        /* Remove takes Save's place, so the second click of a double-click on Save must not delete the row */
-        <button key="remove" type="button" aria-label={`Remove ${noun}`} title={`Remove ${noun}`} onClick={(e) => { if (e.detail <= 1) onRemove() }}
-          className={`${cls} text-icon-default`}><Trash size={15} /></button>
       )}
+      {/* the second click of a double-click on Save must not delete the row */}
+      {!isNew && (
+        <button key="remove" type="button" aria-label={`Remove ${noun}`} title={`Remove ${noun}`} onClick={(e) => { if (e.detail <= 1) onRemove() }}
+          className={`${cls} text-text-color-red`}><Trash size={15} /></button>
+      )}
+    </div>
+  )
+}
+/* description of a rule that isn't saved yet: wraps onto as many lines as it needs, so it's all visible while it's written */
+function DescArea({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string | null }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const fit = () => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px` } }
+  useEffect(fit, [value])
+  /* refit when the column width settles or changes */
+  useEffect(() => { const t = ref.current; if (!t) return; let w = 0; const ro = new ResizeObserver(([e]) => { if (e.contentRect.width !== w) { w = e.contentRect.width; fit() } }); ro.observe(t); return () => ro.disconnect() }, [])
+  return (
+    <div>
+      <textarea ref={ref} rows={1} aria-label="Rule description" value={value} onChange={(e) => onChange(e.target.value)} placeholder="Description"
+        className={`-ml-3 block w-[calc(100%+12px)] resize-none overflow-hidden rounded-[4px] bg-transparent px-3 py-1.5 text-interface-body-s-normal text-text-default-subdued outline-none placeholder:text-text-default-disabled hover:bg-surface-default-underground focus:bg-surface-default-underground focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-stroke-active ${error ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : ''}`} />
+      {error && <p className="mt-1 pb-1.5 text-interface-body-s-light text-text-color-red">{error}</p>}
     </div>
   )
 }
@@ -92,7 +109,7 @@ const ANY_METHOD = 'ANY'
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']
 const PERIOD_DAYS = [7, 14, 30, 60, 90]
 
-const BLOCK_COLS = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.85fr)_52px_minmax(0,1.05fr)_44px]'
+const BLOCK_COLS = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.85fr)_52px_minmax(0,1.05fr)_68px]'
 /* several HTTP methods per rule, shown as 3px-radius tags; list drops below like Select */
 function MethodPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const [open, setOpen] = useState(false)
@@ -131,7 +148,7 @@ function MethodPicker({ value, onChange }: { value: string[]; onChange: (v: stri
     </div>
   )
 }
-const CLEAN_COLS = 'grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_44px]'
+const CLEAN_COLS = 'grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_68px]'
 const fmtStamp = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 /* username on top, timestamp below; a dash until the rule has one */
 function Stamp({ user, at }: { user?: string; at?: string }) {
@@ -294,19 +311,25 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                   {/* name with its description underneath, both required like the old form */}
                   <div className="min-w-0 pl-4 pr-1">
                     <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={b.name.trim() ? null : 'Enter a name.'} />
-                    <TextInput ariaLabel="Rule description" secondary tip value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} placeholder="Description"
-                      error={b.description.trim() ? null : 'Enter a description.'} />
+                    {/* a new rule shows its whole description; once saved it collapses to one line, full text on hover */}
+                    {savedRule(b.id) ? (
+                      <TextInput ariaLabel="Rule description" secondary tip value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} placeholder="Description"
+                        error={b.description.trim() ? null : 'Enter a description.'} />
+                    ) : (
+                      <DescArea value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={b.description.trim() ? null : 'Enter a description.'} />
+                    )}
                   </div>
                   <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={pathErr(b.pattern)} /></div>
                   <div className="min-w-0 pl-4 pr-1"><MethodPicker value={b.methods} onChange={(v) => setBlocked(b.id, { methods: v })} /></div>
                   <div className="flex h-8 items-center justify-center"><MiniSwitch checked={b.blocking} onChange={(v) => setBlocked(b.id, { blocking: v })} label={`Block ${b.name || 'this rule'}`} title={b.blocking ? 'Blocking' : 'Not blocking'} /></div>
                   <Stamp user={b.createdBy} at={b.createdAt} />
-                  <RowAction noun="rule" unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onSave={() => saveBlocked(b)} onRemove={() => removeBlocked(b)} />
+                  <RowAction noun="rule" isNew={!savedRule(b.id)} unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onSave={() => saveBlocked(b)} onRemove={() => removeBlocked(b)} />
                 </div>
               ))}
-              <div className="px-1 py-1">
+              {/* one new rule at a time: Add comes back once it's saved */}
+              {!draft.blocked.some((b) => !savedRule(b.id)) && <div className="px-1 py-1">
                 <Button kind="ghost" icon={<Plus size={16} />} onClick={() => set('blocked', [...draft.blocked, { id: `b${Date.now()}`, name: '', description: '', pattern: '', methods: [], blocking: true, createdBy: CURRENT_USER, createdAt: new Date().toISOString() }])}>Add rule</Button>
-              </div>
+              </div>}
             </div>
           </PlainFields></div>
       </Card>
@@ -346,12 +369,12 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                     </div>
                     <Stamp user={r.createdBy} at={r.createdAt} />
                     <Stamp user={r.modifiedBy} at={r.modifiedAt} />
-                    <RowAction noun="module" unsaved={cleanUnsaved(row)} invalid={!r.range} onSave={() => saveRule(row)}
+                    <RowAction noun="module" isNew={!row.base} unsaved={cleanUnsaved(row)} invalid={!r.range} onSave={() => saveRule(row)}
                       onRemove={() => putCleanRows(cleanRows.filter((x) => x.key !== row.key), 'Module removed')} />
                   </div>
                 )
               })}
-              {freeModules.length > 0 && (
+              {freeModules.length > 0 && !cleanRows.some((r) => !r.base) && (
                 <div className="px-1 py-1">
                   <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanRows((rs) => [...rs, { key: `m${Date.now()}`, rule: { moduleId: freeModules[0].id, range: null }, base: null }])}>Add module</Button>
                 </div>
@@ -484,7 +507,7 @@ function EnvCard({ env, all, filter, open, onToggle, onChange, onRename, onDelet
         <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/env:opacity-100">
           <IconBtn label={`Add domains to ${env.name}`} onClick={() => { if (!open) onToggle(); setAdding(true) }}><Plus size={15} /></IconBtn>
           <IconBtn label={`Rename ${env.name}`} onClick={onRename}><PencilSimple size={15} /></IconBtn>
-          <IconBtn label={`Delete ${env.name}`} onClick={onDelete}><Trash size={15} /></IconBtn>
+          <IconBtn label={`Delete ${env.name}`} onClick={onDelete}><Trash size={15} className="text-text-color-red" /></IconBtn>
         </span>
       </header>
 
@@ -509,7 +532,7 @@ function EnvCard({ env, all, filter, open, onToggle, onChange, onRename, onDelet
                   : <span className="truncate font-mono text-interface-body-s-normal text-text-default-regular" title={dm.host}><Highlight text={dm.host} q={filter} /></span>}
                 <span className="flex justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                   <IconBtn label={`Edit ${dm.host}`} onClick={() => setEditId(dm.id)}><PencilSimple size={14} /></IconBtn>
-                  <IconBtn label={`Remove ${dm.host}`} onClick={() => onChange({ ...env, domains: env.domains.filter((x) => x.id !== dm.id) }, `${dm.host} removed`)}><Trash size={14} /></IconBtn>
+                  <IconBtn label={`Remove ${dm.host}`} onClick={() => onChange({ ...env, domains: env.domains.filter((x) => x.id !== dm.id) }, `${dm.host} removed`)}><Trash size={14} className="text-text-color-red" /></IconBtn>
                 </span>
               </li>
             ))}
@@ -630,7 +653,7 @@ function IpList({ saved, onSave }: { saved: InternalIp[]; onSave: (v: InternalIp
         <div key={i.id} className="flex items-center gap-3 py-2.5">
           <span className="w-44 font-mono text-interface-body-s-normal text-text-default-regular">{i.cidr}</span>
           <span className="flex-1 truncate text-interface-body-m-normal text-text-default-subtle">{i.label || '—'}</span>
-          <IconBtn label={`Remove ${i.cidr}`} onClick={() => onSave(saved.filter((x) => x.id !== i.id), `${i.cidr} removed`)}><Trash size={15} /></IconBtn>
+          <IconBtn label={`Remove ${i.cidr}`} onClick={() => onSave(saved.filter((x) => x.id !== i.id), `${i.cidr} removed`)}><Trash size={15} className="text-text-color-red" /></IconBtn>
         </div>
       ))}
     </Card>
@@ -672,7 +695,7 @@ export function PartnersPage({ saved, onSave }: { saved: PartnerGroup[]; onSave:
             <span className="truncate text-interface-body-m-normal text-text-default-subtle" title={p.description}>{p.description}</span>
             <span className="flex w-16 justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
               <IconBtn label={`Edit ${p.displayName}`} onClick={() => setEditing(p)}><PencilSimple size={15} /></IconBtn>
-              {!p.isDefault && <IconBtn label={`Delete ${p.displayName}`} onClick={() => setDeleting(p)}><Trash size={15} /></IconBtn>}
+              {!p.isDefault && <IconBtn label={`Delete ${p.displayName}`} onClick={() => setDeleting(p)}><Trash size={15} className="text-text-color-red" /></IconBtn>}
             </span>
           </div>
         ))}
@@ -805,7 +828,7 @@ export function ProductsPage({ saved, onSave }: { saved: Product[]; onSave: (v: 
                 <span className="flex-1 truncate text-interface-body-m-normal text-text-default-regular">{p.name}</span>
                 <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                   <IconBtn label={`Rename ${p.name}`} onClick={() => setEditId(p.id)}><PencilSimple size={15} /></IconBtn>
-                  <IconBtn label={`Delete ${p.name}`} onClick={() => setDeleting(p)}><Trash size={15} /></IconBtn>
+                  <IconBtn label={`Delete ${p.name}`} onClick={() => setDeleting(p)}><Trash size={15} className="text-text-color-red" /></IconBtn>
                 </span>
               </>
             )}
