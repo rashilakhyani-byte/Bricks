@@ -362,7 +362,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                   <div key={row.key} onKeyDown={onEsc(() => { if (cleanUnsaved(row)) revertRule(row) })} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
                       <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
-                        options={MODULES.filter((m) => m.id === r.moduleId || m.id === row.base?.moduleId || !moduleTaken(m.id)).map((m) => ({ value: m.id, label: moduleLabel(m) }))} />
+                        options={MODULES.filter((m) => m.id === r.moduleId || m.id === row.base?.moduleId || !moduleTaken(m.id)).map((m) => ({ value: m.id, label: moduleLabel(m), desc: m.desc }))} menuWidth={340} />
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}

@@ -163,8 +163,10 @@ export function NumberInput({ value, onChange, min, max, suffix, ariaLabel }: { 
   )
 }
 
-export function Select<T extends string>({ value, onChange, options, disabled, ariaLabel, placeholder }: {
-  value: T | ''; onChange: (v: T) => void; options: { value: T; label: string }[]; disabled?: boolean; ariaLabel: string; placeholder?: string
+export function Select<T extends string>({ value, onChange, options, disabled, ariaLabel, placeholder, menuWidth }: {
+  value: T | ''; onChange: (v: T) => void; options: { value: T; label: string; desc?: string }[]; disabled?: boolean; ariaLabel: string; placeholder?: string
+  /* minimum width of the open list, e.g. when options carry a description */
+  menuWidth?: number
 }) {
   const { inRow, field, padL } = useField()
   /* in a row the dropdown hugs its value so the caret sits right after it */
@@ -182,13 +184,16 @@ export function Select<T extends string>({ value, onChange, options, disabled, a
         <CaretDown size={14} className={`shrink-0 text-icon-subtle transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <Popover anchor={anchor} width="anchor" minWidth={hug ? 200 : 0} onClose={() => setOpen(false)}>
+        <Popover anchor={anchor} width="anchor" minWidth={menuWidth ?? (hug ? 200 : 0)} onClose={() => setOpen(false)}>
           <ul role="listbox" aria-label={ariaLabel} className="p-1">
             {options.map((o) => (
               <li key={o.value}>
                 <button type="button" role="option" aria-selected={value === o.value} onClick={() => { onChange(o.value); setOpen(false); anchor.current?.focus() }}
-                  className={`flex h-8 w-full items-center gap-2 rounded-[3px] px-2 text-left text-interface-body-m-normal text-text-default-regular hover:bg-surface-hover-l1-hover ${value === o.value ? 'bg-surface-color-blue-default-subtle' : ''}`}>
-                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  className={`flex w-full items-center gap-2 rounded-[3px] px-2 text-left text-interface-body-m-normal text-text-default-regular hover:bg-surface-hover-l1-hover ${o.desc ? 'py-1.5' : 'h-8'} ${value === o.value ? 'bg-surface-color-blue-default-subtle' : ''}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{o.label}</span>
+                    {o.desc && <span className="block text-interface-body-s-light text-text-default-subdued">{o.desc}</span>}
+                  </span>
                   {value === o.value && <Check size={14} className="shrink-0 text-text-color-blue" />}
                 </button>
               </li>
