@@ -116,7 +116,7 @@ export function SettingsApp() {
             </div>
             {/* pages with tabs portal their tab strip here */}
             <div id="page-tabs" className="shrink-0" />
-            <main className="min-h-0 flex-1 overflow-y-auto bg-surface-default-underground">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-surface-default-ground">
               <div className="mx-auto max-w-[840px] px-6 pt-6">
                 {body}
                 <div className="h-10" />

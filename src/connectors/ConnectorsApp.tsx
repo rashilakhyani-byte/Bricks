@@ -121,7 +121,7 @@ export function ConnectorsApp() {
             <CategoryNav value={cat} query={query} onChange={(v) => jump(v)} />
 
             {/* content */}
-            <main ref={scroller} onScroll={spy} className="relative min-w-0 flex-1 overflow-y-auto bg-surface-default-underground">
+            <main ref={scroller} onScroll={spy} className="relative min-w-0 flex-1 overflow-y-auto bg-surface-default-ground">
               <div className="space-y-10 px-6 pb-10 pt-5">
                 {sections.map((sec) => (
                   <section key={sec.id} data-cat={sec.id} aria-labelledby={`h-${sec.id}`}>
