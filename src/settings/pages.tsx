@@ -410,8 +410,15 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 return (
                   <div key={row.key} onKeyDown={onEsc(() => { if (cleanUnsaved(row)) revertRule(row) })} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
-                      <ModuleSelect value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
-                        options={MODULES.filter((m) => m.id === r.moduleId || m.id === row.base?.moduleId || !moduleTaken(m.id))} />
+                      {/* the module is fixed once the rule is saved; only how long data is kept can change */}
+                      {row.base ? (
+                        <span className="flex h-8 items-center truncate text-interface-body-m-normal text-text-default-regular" title="The module can't be changed once saved. Remove the rule to clean up a different module.">
+                          {(() => { const m = MODULES.find((x) => x.id === r.moduleId); return m ? moduleLabel(m) : r.moduleId })()}
+                        </span>
+                      ) : (
+                        <ModuleSelect value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
+                        options={MODULES.filter((m) => m.id === r.moduleId || !moduleTaken(m.id))} />
+                      )}
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}
