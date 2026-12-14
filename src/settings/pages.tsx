@@ -39,12 +39,12 @@ function IconBtn({ label, children, onClick }: { label: string; children: ReactN
 
 /* last cell of an editable table row, right-aligned so Remove always sits in the same spot:
    new row → Save; edited row → Save + Remove; saved row → Remove */
-function RowAction({ unsaved, isNew, invalid, noun, onSave, onRemove }: { unsaved: boolean; isNew: boolean; invalid: boolean; noun: string; onSave: () => void; onRemove: () => void }) {
+function RowAction({ unsaved, isNew, invalid, noun, onSave, onRemove, onInvalid }: { unsaved: boolean; isNew: boolean; invalid: boolean; noun: string; onSave: () => void; onRemove: () => void; onInvalid?: () => void }) {
   const cls = 'grid h-7 w-7 place-items-center rounded-[3px] hover:bg-surface-hover-l1-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active'
   return (
     <div className="flex h-8 items-center justify-end gap-0.5 pr-2">
       {unsaved && (
-        <button key="save" type="button" aria-label={`Save ${noun}`} title={invalid ? `Complete the row to save it` : `Save ${noun}`} onClick={onSave} disabled={invalid}
+        <button key="save" type="button" aria-label={`Save ${noun}`} title={invalid && !onInvalid ? `Complete the row to save it` : `Save ${noun}`} onClick={invalid ? onInvalid : onSave} disabled={invalid && !onInvalid}
           className={`${cls} text-text-color-blue disabled:cursor-not-allowed disabled:bg-transparent disabled:text-text-default-disabled`}><FloppyDisk size={16} /></button>
       )}
       {/* always there: on a new row it drops the row; the second click of a double-click on Save must not delete it */}
@@ -111,7 +111,7 @@ const PERIOD_DAYS = [7, 14, 30, 60, 90]
 
 const BLOCK_COLS = 'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.85fr)_52px_minmax(0,1.05fr)_68px]'
 /* several HTTP methods per rule, shown as 3px-radius tags; list drops below like Select */
-function MethodPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function MethodPicker({ value, onChange, showError = true }: { value: string[]; onChange: (v: string[]) => void; showError?: boolean }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
   /* "Any method" is its own choice: picking it clears the others, picking a method clears it */
@@ -122,11 +122,11 @@ function MethodPicker({ value, onChange }: { value: string[]; onChange: (v: stri
   return (
     <div>
       <button ref={anchor} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label="Method"
-        className={`-ml-3 flex min-h-8 w-[calc(100%+12px)] flex-wrap items-center gap-1 rounded-[4px] py-1 pl-3 pr-2 text-left hover:bg-surface-default-underground ${open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : !value.length ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : ''}`}>
+        className={`-ml-3 flex min-h-8 w-[calc(100%+12px)] flex-wrap items-center gap-1 rounded-[4px] py-1 pl-3 pr-2 text-left hover:bg-surface-default-underground ${open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : showError && !value.length ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : ''}`}>
         {value.length ? value.map((m) => <Tag key={m}>{m === ANY_METHOD ? 'Any method' : m}</Tag>) : <span className="flex-1 text-interface-body-m-normal text-text-default-disabled">Select</span>}
         <CaretDown size={14} className="ml-auto shrink-0 text-icon-subtle" />
       </button>
-      {!value.length && <p className="mt-1 pb-1.5 pl-0 text-interface-body-s-light text-text-color-red">Pick at least one.</p>}
+      {showError && !value.length && <p className="mt-1 pb-1.5 pl-0 text-interface-body-s-light text-text-color-red">Pick at least one.</p>}
       {open && (
         <Popover anchor={anchor} width="anchor" minWidth={180} onClose={() => setOpen(false)}>
           <ul role="listbox" aria-multiselectable aria-label="Methods" className="p-1">
@@ -201,7 +201,10 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
   const dwTokenErr = draft.docuwizSync && !draft.docuwizToken.trim() ? 'Enter a token.' : null
   const alertErr = draft.passwordExpiryAlert >= draft.passwordExpiry ? 'Alert must come before the password expires.' : null
   const setBlocked = (id: string, patch: Partial<BlockedApi>) => set('blocked', draft.blocked.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+  /* a new rule starts clean: its errors show only after Save is clicked; a saved rule shows them as soon as a field is emptied */
+  const [triedRules, setTriedRules] = useState<string[]>([])
   const savedRule = (id: string) => saved.blocked.find((x) => x.id === id)
+  const showErr = (b: BlockedApi) => !!savedRule(b.id) || triedRules.includes(b.id)
   const blockUnsaved = (b: BlockedApi) => JSON.stringify(savedRule(b.id)) !== JSON.stringify(b)
   /* save one rule; unsaved edits in other rows stay as they are */
   const saveBlocked = (b: BlockedApi) => {
@@ -310,18 +313,18 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 <div key={b.id} onKeyDown={onEsc(() => revertBlocked(b))} className={`group/rule ${BLOCK_COLS} items-start border-b border-stroke-subsection py-1`}>
                   {/* name with its description underneath, both required like the old form */}
                   <div className="min-w-0 pl-4 pr-1">
-                    <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={b.name.trim() ? null : 'Enter a name.'} />
+                    <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={showErr(b) && !b.name.trim() ? 'Enter a name.' : null} />
                     {/* the description shows in full while the rule is new or being edited; once saved it's hidden,
                         and comes back when you click into the row to change it */}
                     <div className={savedRule(b.id) && !blockUnsaved(b) ? 'hidden group-focus-within/rule:block' : ''}>
-                      <DescArea value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={b.description.trim() ? null : 'Enter a description.'} />
+                      <DescArea value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={showErr(b) && !b.description.trim() ? 'Enter a description.' : null} />
                     </div>
                   </div>
-                  <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={pathErr(b.pattern)} /></div>
-                  <div className="min-w-0 pl-4 pr-1"><MethodPicker value={b.methods} onChange={(v) => setBlocked(b.id, { methods: v })} /></div>
+                  <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={showErr(b) ? pathErr(b.pattern) : null} /></div>
+                  <div className="min-w-0 pl-4 pr-1"><MethodPicker value={b.methods} onChange={(v) => setBlocked(b.id, { methods: v })} showError={showErr(b)} /></div>
                   <div className="flex h-8 items-center justify-center"><MiniSwitch checked={b.blocking} onChange={(v) => setBlocked(b.id, { blocking: v })} label={`Block ${b.name || 'this rule'}`} title={b.blocking ? 'Blocking' : 'Not blocking'} /></div>
                   <Stamp user={b.createdBy} at={b.createdAt} />
-                  <RowAction noun="rule" isNew={!savedRule(b.id)} unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onSave={() => saveBlocked(b)} onRemove={() => (savedRule(b.id) ? removeBlocked(b) : revertBlocked(b))} />
+                  <RowAction noun="rule" isNew={!savedRule(b.id)} unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onInvalid={() => setTriedRules((t) => [...t, b.id])} onSave={() => saveBlocked(b)} onRemove={() => (savedRule(b.id) ? removeBlocked(b) : revertBlocked(b))} />
                 </div>
               ))}
               {/* one new rule at a time: Add comes back once it's saved */}
