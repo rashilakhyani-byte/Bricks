@@ -62,7 +62,7 @@ function ModuleSelect({ value, options, onChange }: { value: string; options: ty
                 className="min-w-0 flex-1 bg-transparent text-interface-body-m-normal text-text-default-regular outline-none placeholder:text-text-default-disabled" />
             </label>
           </div>
-          <ul role="listbox" aria-label="Modules" className="max-h-[320px] divide-y divide-stroke-subsection overflow-y-auto">
+          <ul role="listbox" aria-label="Modules" className="max-h-[400px] divide-y divide-stroke-subsection overflow-y-auto">
             {list.map((m) => {
               const Ico = m.icon
               return (
@@ -72,7 +72,7 @@ function ModuleSelect({ value, options, onChange }: { value: string; options: ty
                     <Ico size={18} className="mt-px shrink-0 text-icon-default" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-interface-body-m-heavy text-text-default-regular">{moduleLabel(m)}</span>
-                      <span className="line-clamp-2 text-interface-body-s-light text-text-default-subdued" title={m.desc}>{m.desc}</span>
+                      <span className="block text-interface-body-s-light text-text-default-subdued">{m.desc}</span>
                     </span>
                   </button>
                 </li>
@@ -419,14 +419,14 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                     </div>
                     <Stamp user={r.createdBy} at={r.createdAt} />
                     <Stamp user={r.modifiedBy} at={r.modifiedAt} />
-                    <RowAction noun="module" isNew={!row.base} unsaved={cleanUnsaved(row)} invalid={!r.range} onSave={() => saveRule(row)}
+                    <RowAction noun="module" isNew={!row.base} unsaved={cleanUnsaved(row)} invalid={!r.range || !r.moduleId} onSave={() => saveRule(row)}
                       onRemove={() => (row.base ? putCleanRows(cleanRows.filter((x) => x.key !== row.key), 'Module removed') : revertRule(row))} />
                   </div>
                 )
               })}
               {freeModules.length > 0 && !cleanRows.some((r) => !r.base) && (
                 <div className="px-1 py-1">
-                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanRows((rs) => [...rs, { key: `m${Date.now()}`, rule: { moduleId: freeModules[0].id, range: null }, base: null }])}>Add module</Button>
+                  <Button kind="ghost" icon={<Plus size={16} />} onClick={() => setCleanRows((rs) => [...rs, { key: `m${Date.now()}`, rule: { moduleId: '', range: null }, base: null }])}>Add module</Button>
                 </div>
               )}
             </div>
