@@ -121,7 +121,7 @@ export const PRODUCTS: Product[] = [{ id: 'r1', name: 'apiwiz' }, { id: 'r2', na
 
 export const CURRENT_USER = 'rashilakhyani'
 export const CLEANUP_RULES: CleanupRule[] = [
-  { moduleId: 'traces', range: { kind: 'preset', days: 7 }, createdBy: 'ops-admin', createdAt: '2026-11-18T10:24:00', modifiedBy: 'rashilakhyani', modifiedAt: '2026-12-02T16:05:00' },
+  { moduleId: 'metrics', range: { kind: 'preset', days: 7 }, createdBy: 'ops-admin', createdAt: '2026-11-18T10:24:00', modifiedBy: 'rashilakhyani', modifiedAt: '2026-12-02T16:05:00' },
   { moduleId: 'audit', range: { kind: 'custom', days: 45 }, createdBy: 'rashilakhyani', createdAt: '2026-11-25T09:12:00' },
 ]
 

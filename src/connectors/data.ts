@@ -1,5 +1,6 @@
 import type { Icon } from '@phosphor-icons/react'
 import {
+  Bank, Bell, ClockCounterClockwise, CloudCheck, CubeTransparent, Eye, Selection, ShieldCheckered, TextIndent,
   AmazonLogo, Cloud, Cube, Database, EnvelopeSimple, GitBranch, GitlabLogo, GithubLogo, HardDrives, Queue, GoogleLogo, Kanban,
   MicrosoftTeamsLogo, Package, Scales, SlackLogo, ShieldCheck, Sparkle, TreeStructure,
 } from '@phosphor-icons/react'
@@ -125,20 +126,20 @@ export const CONNECTORS: Record<CategoryId, Connector[]> = {
   ],
 }
 
-/* Modules whose data can be cleaned up */
-export type CleanupModule = { id: string; name: string; group?: string; desc: string }
+/* Modules whose data can be cleaned up — names, icons and descriptions as in the current product.
+   Descriptions ending in "…" were cut off in the reference screenshots; swap in the full text when we have it. */
+export type CleanupModule = { id: string; name: string; group?: string; desc: string; icon: Icon }
 export const MODULES: CleanupModule[] = [
-  { id: 'traces', name: 'Traces', desc: 'Request traces captured across your gateways and services' },
-  { id: 'metrics', name: 'Metrics', desc: 'Infrastructure and API metrics collected over time' },
-  { id: 'security', name: 'API Security', desc: 'Scan results and detected vulnerabilities' },
-  { id: 'monitoring', name: 'API Monitoring', desc: 'Results of scheduled monitor runs' },
-  { id: 'sandbox', name: 'API Sandbox', desc: 'Mock requests made against API sandboxes' },
-  { id: 'testsuite', name: 'API Testsuite', desc: 'Test suite runs and their reports' },
-  { id: 'builder', name: 'API Builder', desc: 'Build and deployment history of your APIs' },
-  { id: 'compliance', name: 'API Compliance', desc: 'Compliance checks and their results' },
-  { id: 'linting', name: 'API Linting', desc: 'Lint runs and reported issues on your specs' },
-  { id: 'audit', name: 'APIwiz Audit Logs', desc: 'Record of actions people took in this workspace' },
-  { id: 'notifications', name: 'Notifications', desc: 'Notifications sent to people in this workspace' },
+  { id: 'portfolio', name: 'API Portfolio', icon: Selection, desc: 'Records that link each API request to the portfolios and services it belongs to, used for the traffic…' },
+  { id: 'linting', name: 'API Linting', icon: TextIndent, desc: 'History of lint runs on your API specs and the issues each run reported. A spec that has not been linted…' },
+  { id: 'sandbox', name: 'API Sandbox', icon: CubeTransparent, desc: 'Logs of requests sent to API Sandbox mocks, with the request, the response and every step the request…' },
+  { id: 'builder', name: 'API Builder', icon: Cube, desc: 'Execution logs of requests that ran through proxies built in API Builder, with the request, the response…' },
+  { id: 'testing', name: 'API Testing', icon: CloudCheck, desc: 'Execution logs of requests made by test suite runs, with the request, the response and every step.' },
+  { id: 'security', name: 'API Security', icon: ShieldCheckered, desc: 'Security findings on live API traffic: rule results and the action taken on each request, detected threats,…' },
+  { id: 'compliance', name: 'API Compliance', icon: Bank, desc: 'Compliance results for live API traffic: whether each request matched its spec, and the details of every…' },
+  { id: 'metrics', name: 'Metrics', icon: Eye, desc: 'API metric values, both raw data points and the minute, 10 minute, hourly and daily summaries built…' },
+  { id: 'audit', name: 'APIwiz Audit Logs', icon: ClockCounterClockwise, desc: 'Record of actions people took in this workspace: who called what, when, and the result, plus old sign…' },
+  { id: 'notifications', name: 'Notifications', icon: Bell, desc: 'History of notifications sent from this workspace, with their status and any delivery errors.' },
 ]
 /* label used in the list, e.g. "Observability · Traces" */
 export const moduleLabel = (m: CleanupModule) => (m.group ? `${m.group} · ${m.name}` : m.name)

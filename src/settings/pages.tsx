@@ -9,7 +9,7 @@ import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
   type BlockedApi, CLIENT_ID, CLIENT_SECRET, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
-import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, PeriodSelect, PlainFields, Row, SaveBar, SecretInput, Select, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
+import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, PeriodSelect, PlainFields, Row, SaveBar, SecretInput, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
 /* ── Profile (unchanged from preprod) ─────────────────────────── */
 export function ProfilePage() {
@@ -35,6 +35,55 @@ export function ProfilePage() {
 
 function IconBtn({ label, children, onClick }: { label: string; children: ReactNode; onClick?: () => void }) {
   return <button aria-label={label} title={label} onClick={onClick} className="grid h-7 w-7 place-items-center rounded-[3px] text-icon-default hover:bg-surface-hover-l1-hover">{children}</button>
+}
+
+/* module cell in Data cleanup: shows the module like a Select; the list matches the current product —
+   search on top, each module with its icon, name and a two-line description */
+function ModuleSelect({ value, options, onChange }: { value: string; options: typeof MODULES; onChange: (id: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const anchor = useRef<HTMLButtonElement>(null)
+  const current = MODULES.find((m) => m.id === value)
+  const list = options.filter((m) => moduleLabel(m).toLowerCase().includes(q.trim().toLowerCase()))
+  const close = () => { setOpen(false); setQ('') }
+  return (
+    <>
+      <button ref={anchor} type="button" onClick={() => (open ? close() : setOpen(true))} aria-haspopup="listbox" aria-expanded={open} aria-label="Module"
+        className={`-ml-3 inline-flex h-8 max-w-[calc(100%+12px)] items-center gap-2 rounded-[4px] pl-3 pr-2.5 text-left hover:bg-surface-default-underground ${open ? 'outline outline-1 -outline-offset-1 outline-stroke-active' : ''}`}>
+        <span className={`min-w-0 truncate text-interface-body-m-normal ${current ? 'text-text-default-regular' : 'text-text-default-disabled'}`}>{current ? moduleLabel(current) : 'Select a module'}</span>
+        <CaretDown size={14} className={`shrink-0 text-icon-subtle transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <Popover anchor={anchor} width={340} onClose={close}>
+          <div className="border-b border-stroke-subsection p-2">
+            <label className="flex h-8 items-center gap-2 rounded-[4px] bg-surface-default-underground px-2.5">
+              <MagnifyingGlass size={14} className="text-icon-subtle" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search modules" aria-label="Search modules"
+                className="min-w-0 flex-1 bg-transparent text-interface-body-m-normal text-text-default-regular outline-none placeholder:text-text-default-disabled" />
+            </label>
+          </div>
+          <ul role="listbox" aria-label="Modules" className="max-h-[320px] divide-y divide-stroke-subsection overflow-y-auto">
+            {list.map((m) => {
+              const Ico = m.icon
+              return (
+                <li key={m.id}>
+                  <button type="button" role="option" aria-selected={m.id === value} onClick={() => { onChange(m.id); close(); anchor.current?.focus() }}
+                    className={`flex w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-surface-hover-l1-hover ${m.id === value ? 'bg-surface-hover-l1-hover' : ''}`}>
+                    <Ico size={18} className="mt-px shrink-0 text-icon-default" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-interface-body-m-heavy text-text-default-regular">{moduleLabel(m)}</span>
+                      <span className="line-clamp-2 text-interface-body-s-light text-text-default-subdued" title={m.desc}>{m.desc}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+            {!list.length && <li className="px-3 py-4 text-center text-interface-body-s-normal text-text-default-subdued">No modules match “{q}”.</li>}
+          </ul>
+        </Popover>
+      )}
+    </>
+  )
 }
 
 /* last cell of an editable table row, right-aligned so Remove always sits in the same spot:
@@ -361,8 +410,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 return (
                   <div key={row.key} onKeyDown={onEsc(() => { if (cleanUnsaved(row)) revertRule(row) })} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
-                      <Select ariaLabel="Module" value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
-                        options={MODULES.filter((m) => m.id === r.moduleId || m.id === row.base?.moduleId || !moduleTaken(m.id)).map((m) => ({ value: m.id, label: moduleLabel(m), desc: m.desc }))} menuWidth={340} />
+                      <ModuleSelect value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
+                        options={MODULES.filter((m) => m.id === r.moduleId || m.id === row.base?.moduleId || !moduleTaken(m.id))} />
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}
