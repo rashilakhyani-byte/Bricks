@@ -47,9 +47,9 @@ function RowAction({ unsaved, isNew, invalid, noun, onSave, onRemove }: { unsave
         <button key="save" type="button" aria-label={`Save ${noun}`} title={invalid ? `Complete the row to save it` : `Save ${noun}`} onClick={onSave} disabled={invalid}
           className={`${cls} text-text-color-blue disabled:cursor-not-allowed disabled:bg-transparent disabled:text-text-default-disabled`}><FloppyDisk size={16} /></button>
       )}
-      {/* the second click of a double-click on Save must not delete the row */}
-      {!isNew && (
-        <button key="remove" type="button" aria-label={`Remove ${noun}`} title={`Remove ${noun}`} onClick={(e) => { if (e.detail <= 1) onRemove() }}
+      {/* always there: on a new row it drops the row; the second click of a double-click on Save must not delete it */}
+      {(
+        <button key="remove" type="button" aria-label={`Remove ${noun}`} title={isNew ? `Discard this ${noun}` : `Remove ${noun}`} onClick={(e) => { if (e.detail <= 1) onRemove() }}
           className={`${cls} text-text-color-red`}><Trash size={15} /></button>
       )}
     </div>
@@ -307,23 +307,21 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                 <p className="border-b border-stroke-subsection px-4 py-3 text-interface-body-s-light text-text-default-subdued">Nothing blocked. All captured calls are recorded.</p>
               )}
               {draft.blocked.map((b) => (
-                <div key={b.id} onKeyDown={onEsc(() => revertBlocked(b))} className={`${BLOCK_COLS} items-start border-b border-stroke-subsection py-1`}>
+                <div key={b.id} onKeyDown={onEsc(() => revertBlocked(b))} className={`group/rule ${BLOCK_COLS} items-start border-b border-stroke-subsection py-1`}>
                   {/* name with its description underneath, both required like the old form */}
                   <div className="min-w-0 pl-4 pr-1">
                     <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={b.name.trim() ? null : 'Enter a name.'} />
-                    {/* a new rule shows its whole description; once saved it collapses to one line, full text on hover */}
-                    {savedRule(b.id) ? (
-                      <TextInput ariaLabel="Rule description" secondary tip value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} placeholder="Description"
-                        error={b.description.trim() ? null : 'Enter a description.'} />
-                    ) : (
+                    {/* the description shows in full while the rule is new or being edited; once saved it's hidden,
+                        and comes back when you click into the row to change it */}
+                    <div className={savedRule(b.id) && !blockUnsaved(b) ? 'hidden group-focus-within/rule:block' : ''}>
                       <DescArea value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={b.description.trim() ? null : 'Enter a description.'} />
-                    )}
+                    </div>
                   </div>
                   <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={pathErr(b.pattern)} /></div>
                   <div className="min-w-0 pl-4 pr-1"><MethodPicker value={b.methods} onChange={(v) => setBlocked(b.id, { methods: v })} /></div>
                   <div className="flex h-8 items-center justify-center"><MiniSwitch checked={b.blocking} onChange={(v) => setBlocked(b.id, { blocking: v })} label={`Block ${b.name || 'this rule'}`} title={b.blocking ? 'Blocking' : 'Not blocking'} /></div>
                   <Stamp user={b.createdBy} at={b.createdAt} />
-                  <RowAction noun="rule" isNew={!savedRule(b.id)} unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onSave={() => saveBlocked(b)} onRemove={() => removeBlocked(b)} />
+                  <RowAction noun="rule" isNew={!savedRule(b.id)} unsaved={blockUnsaved(b)} invalid={ruleErr(b)} onSave={() => saveBlocked(b)} onRemove={() => (savedRule(b.id) ? removeBlocked(b) : revertBlocked(b))} />
                 </div>
               ))}
               {/* one new rule at a time: Add comes back once it's saved */}
@@ -370,7 +368,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                     <Stamp user={r.createdBy} at={r.createdAt} />
                     <Stamp user={r.modifiedBy} at={r.modifiedAt} />
                     <RowAction noun="module" isNew={!row.base} unsaved={cleanUnsaved(row)} invalid={!r.range} onSave={() => saveRule(row)}
-                      onRemove={() => putCleanRows(cleanRows.filter((x) => x.key !== row.key), 'Module removed')} />
+                      onRemove={() => (row.base ? putCleanRows(cleanRows.filter((x) => x.key !== row.key), 'Module removed') : revertRule(row))} />
                   </div>
                 )
               })}
