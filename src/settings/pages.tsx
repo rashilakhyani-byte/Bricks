@@ -454,7 +454,7 @@ function EnvList({ envs, onSave }: { envs: Env[]; onSave: (v: Env[], msg: string
         {shown.map((env) => (
           <EnvCard key={env.id} env={env} all={envs} filter={needle} open={!!needle || !!open[env.id]}
             onToggle={() => setOpen((o) => ({ ...o, [env.id]: !o[env.id] }))}
-            onChange={update} onRename={() => setNaming(env)} onDelete={() => setDeleting(env)}
+            onChange={update} onDelete={() => setDeleting(env)}
             drag={{ dragging: dragId === env.id, over: overId === env.id && dragId !== env.id, disabled: !!needle,
               onStart: () => setDragId(env.id), onEnd: () => { setDragId(null); setOverId(null) },
               onOver: () => setOverId(env.id), onDrop: () => { drop(env.id); setDragId(null); setOverId(null) } }} />
@@ -479,14 +479,41 @@ function EnvList({ envs, onSave }: { envs: Env[]; onSave: (v: Env[], msg: string
   )
 }
 
+/* text that turns into a field when clicked, like the cells in Data & capture.
+   Enter or clicking away saves, Esc cancels; while the value has a problem the field stays open with the error. */
+function InlineText({ value, onCommit, validate, ariaLabel, mono, placeholder, children, textCls = '' }: {
+  value: string; onCommit: (v: string) => void; validate?: (v: string) => string | null; ariaLabel: string; mono?: boolean; placeholder?: string; children?: ReactNode; textCls?: string
+}) {
+  const [editing, setEditing] = useState(false)
+  const [v, setV] = useState(value)
+  const err = validate ? validate(v.trim()) : null
+  const font = mono ? 'font-mono text-interface-body-s-normal' : 'text-interface-body-m-normal'
+  const commit = () => { if (err) return; if (v.trim() !== value) onCommit(v.trim()); setEditing(false) }
+  const cancel = () => { setV(value); setEditing(false) }
+  if (!editing) return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); setV(value); setEditing(true) }} aria-label={`Edit ${ariaLabel}`} title="Click to edit"
+      className={`-ml-2 flex h-8 min-w-0 max-w-[calc(100%+8px)] cursor-text items-center rounded-[4px] px-2 text-left hover:bg-surface-default-underground focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active ${font} ${textCls}`}>
+      <span className="truncate">{children ?? (value || <span className="text-text-default-disabled">{placeholder}</span>)}</span>
+    </button>
+  )
+  return (
+    <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
+      <input autoFocus aria-label={ariaLabel} value={v} placeholder={placeholder} onChange={(e) => setV(e.target.value)} onBlur={commit}
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit() } if (e.key === 'Escape') { e.stopPropagation(); cancel() } }}
+        className={`-ml-2 h-8 w-[calc(100%+8px)] rounded-[4px] bg-surface-default-underground px-2 text-text-default-regular outline outline-1 -outline-offset-1 placeholder:text-text-default-disabled ${err ? 'outline-stroke-red-regular' : 'outline-stroke-active'} ${font}`} />
+      {err && <p className="mt-1 pb-1 text-interface-body-s-light text-text-color-red">{err}</p>}
+    </div>
+  )
+}
+
 type DragProps = { dragging: boolean; over: boolean; disabled: boolean; onStart: () => void; onEnd: () => void; onOver: () => void; onDrop: () => void }
 
-function EnvCard({ env, all, filter, open, onToggle, onChange, onRename, onDelete, drag }: {
-  env: Env; all: Env[]; filter: string; open: boolean; onToggle: () => void; onChange: (e: Env, msg: string) => void; onRename: () => void; onDelete: () => void; drag: DragProps
+function EnvCard({ env, all, filter, open, onToggle, onChange, onDelete, drag }: {
+  env: Env; all: Env[]; filter: string; open: boolean; onToggle: () => void; onChange: (e: Env, msg: string) => void; onDelete: () => void; drag: DragProps
 }) {
   const [adding, setAdding] = useState(false)
   const [showAll, setShowAll] = useState(false)
-  const [editId, setEditId] = useState<string | null>(null)
   const pub = env.domains.filter((d) => d.isPublic).length
   const matched = filter ? env.domains.filter((d) => d.host.includes(filter)) : env.domains
   const list = filter || showAll ? matched : matched.slice(0, PREVIEW)
@@ -498,16 +525,21 @@ function EnvCard({ env, all, filter, open, onToggle, onChange, onRename, onDelet
       <header className="group/env -ml-1.5 flex h-11 items-center gap-1">
         <span draggable={!drag.disabled} onDragStart={drag.onStart} onDragEnd={drag.onEnd} title={drag.disabled ? 'Clear the search to reorder' : 'Drag to reorder'}
           className={`grid h-7 w-6 place-items-center text-icon-subtle ${drag.disabled ? 'opacity-40' : 'cursor-grab active:cursor-grabbing'}`}><DotsSixVertical size={16} weight="bold" /></span>
-        <button onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <CaretRight size={14} weight="bold" className={`shrink-0 text-icon-default transition-transform ${open ? 'rotate-90' : ''}`} />
-          <span className="truncate text-interface-body-m-heavy text-text-default-regular">{env.name}</span>
-          <span className="shrink-0 text-interface-body-s-normal text-text-default-subdued">
-            {env.domains.length} domain{env.domains.length === 1 ? '' : 's'}{pub ? ` · ${pub} public` : ''}
-          </span>
+        {/* caret and count open the environment; clicking the name renames it in place */}
+        <button onClick={onToggle} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${env.name}`} className="grid h-7 w-5 shrink-0 place-items-center">
+          <CaretRight size={14} weight="bold" className={`text-icon-default transition-transform ${open ? 'rotate-90' : ''}`} />
         </button>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <InlineText ariaLabel={`${env.name} name`} value={env.name} textCls="text-interface-body-m-heavy text-text-default-regular" placeholder="Production"
+            validate={(n) => (!n ? 'Enter a name.' : all.some((e) => e.id !== env.id && e.name.toLowerCase() === n.toLowerCase()) ? 'Another environment has this name.' : null)}
+            onCommit={(name) => onChange({ ...env, name }, 'Environment renamed')} />
+          <button onClick={onToggle} tabIndex={-1} className="shrink-0 text-interface-body-s-normal text-text-default-subdued">
+            {env.domains.length} domain{env.domains.length === 1 ? '' : 's'}{pub ? ` · ${pub} public` : ''}
+          </button>
+          <span className="flex-1 self-stretch" onClick={onToggle} />
+        </div>
         <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/env:opacity-100">
           <IconBtn label={`Add domains to ${env.name}`} onClick={() => { if (!open) onToggle(); setAdding(true) }}><Plus size={15} /></IconBtn>
-          <IconBtn label={`Rename ${env.name}`} onClick={onRename}><PencilSimple size={15} /></IconBtn>
           <IconBtn label={`Delete ${env.name}`} onClick={onDelete}><Trash size={15} className="text-text-color-red" /></IconBtn>
         </span>
       </header>
@@ -528,11 +560,10 @@ function EnvCard({ env, all, filter, open, onToggle, onChange, onRename, onDelet
             {list.map((dm) => (
               <li key={dm.id} className="group grid min-h-10 grid-cols-[48px_minmax(0,1fr)_64px] items-center gap-3 py-1">
                 <span className="flex justify-center"><MiniSwitch checked={dm.isPublic} label={`${dm.host} publicly exposed`} onChange={(v) => setDomain(dm.id, { isPublic: v }, v ? `${dm.host} marked public` : `${dm.host} marked internal`)} /></span>
-                {editId === dm.id
-                  ? <EditDomain domain={dm} env={env} all={all} onCancel={() => setEditId(null)} onSave={(host) => { setDomain(dm.id, { host }, 'Domain updated'); setEditId(null) }} />
-                  : <span className="truncate font-mono text-interface-body-s-normal text-text-default-regular" title={dm.host}><Highlight text={dm.host} q={filter} /></span>}
+                <InlineText ariaLabel={dm.host} mono value={dm.host} textCls="text-text-default-regular"
+                  validate={(v) => { const h = v.toLowerCase(); const owner = all.find((e) => e.domains.some((d) => d.host === h && d.id !== dm.id)); return !HOST.test(h) ? 'Not a valid domain.' : owner ? `Already in ${owner.id === env.id ? 'this environment' : owner.name}.` : null }}
+                  onCommit={(host) => setDomain(dm.id, { host: host.toLowerCase() }, 'Domain updated')}><Highlight text={dm.host} q={filter} /></InlineText>
                 <span className="flex justify-end opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                  <IconBtn label={`Edit ${dm.host}`} onClick={() => setEditId(dm.id)}><PencilSimple size={14} /></IconBtn>
                   <IconBtn label={`Remove ${dm.host}`} onClick={() => onChange({ ...env, domains: env.domains.filter((x) => x.id !== dm.id) }, `${dm.host} removed`)}><Trash size={14} className="text-text-color-red" /></IconBtn>
                 </span>
               </li>
@@ -584,19 +615,6 @@ function AddDomains({ env, all, onAdd, onCancel, autoFocus }: { env: Env; all: E
   )
 }
 
-function EditDomain({ domain, env, all, onSave, onCancel }: { domain: Domain; env: Env; all: Env[]; onSave: (h: string) => void; onCancel: () => void }) {
-  const [v, setV] = useState(domain.host)
-  const h = v.trim().toLowerCase()
-  const owner = all.find((e) => e.domains.some((d) => d.host === h && d.id !== domain.id))
-  const err = !HOST.test(h) ? 'Not a valid domain.' : owner ? `Already in ${owner.name === env.name ? 'this environment' : owner.name}.` : null
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!err) onSave(h) }} className="flex items-start gap-1">
-      <div className="flex-1"><TextInput ariaLabel="Domain" mono value={v} onChange={setV} error={err} /></div>
-      <IconBtn label="Save domain" onClick={() => { if (!err) onSave(h) }}><Check size={15} /></IconBtn>
-      <IconBtn label="Cancel" onClick={onCancel}><X size={15} /></IconBtn>
-    </form>
-  )
-}
 
 function EnvNameDialog({ env, all, onSave, onClose }: { env: Env | null; all: Env[]; onSave: (name: string) => void; onClose: () => void }) {
   const [name, setName] = useState(env?.name ?? '')
@@ -652,8 +670,11 @@ function IpList({ saved, onSave }: { saved: InternalIp[]; onSave: (v: InternalIp
       {saved.length === 0 && <p className="py-4 text-interface-body-s-light text-text-default-subdued">No internal IPs yet.</p>}
       {saved.map((i) => (
         <div key={i.id} className="flex items-center gap-3 py-2.5">
-          <span className="w-44 font-mono text-interface-body-s-normal text-text-default-regular">{i.cidr}</span>
-          <span className="flex-1 truncate text-interface-body-m-normal text-text-default-subtle">{i.label || '—'}</span>
+          <div className="w-44 shrink-0"><InlineText ariaLabel={`${i.cidr} range`} mono value={i.cidr} textCls="text-text-default-regular"
+            validate={(v) => (!CIDR.test(v) ? 'Use an IPv4 address or CIDR range.' : saved.some((x) => x.id !== i.id && x.cidr === v) ? 'This IP is already listed.' : null)}
+            onCommit={(c) => onSave(saved.map((x) => (x.id === i.id ? { ...x, cidr: c } : x)), 'IP updated')} /></div>
+          <div className="min-w-0 flex-1"><InlineText ariaLabel={`${i.cidr} note`} value={i.label} placeholder="Add a note" textCls="text-text-default-subtle"
+            onCommit={(n) => onSave(saved.map((x) => (x.id === i.id ? { ...x, label: n } : x)), 'Note updated')} /></div>
           <IconBtn label={`Remove ${i.cidr}`} onClick={() => onSave(saved.filter((x) => x.id !== i.id), `${i.cidr} removed`)}><Trash size={15} className="text-text-color-red" /></IconBtn>
         </div>
       ))}
