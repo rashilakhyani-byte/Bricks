@@ -363,9 +363,8 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                   {/* name with its description underneath, both required like the old form */}
                   <div className="min-w-0 pl-4 pr-1">
                     <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={showErr(b) && !b.name.trim() ? 'Enter a name.' : null} />
-                    {/* the description shows in full while the rule is new or being edited; once saved it's hidden,
-                        and comes back when you click into the row to change it */}
-                    <div className={savedRule(b.id) && !blockUnsaved(b) ? 'hidden group-focus-within/rule:block' : ''}>
+                    {/* the description always shows under the name, in description style; click it to edit */}
+                    <div>
                       <DescArea value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={showErr(b) && !b.description.trim() ? 'Enter a description.' : null} />
                     </div>
                   </div>
@@ -407,18 +406,21 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
               )}
               {cleanRows.map((row) => {
                 const r = row.rule
+                const mod = MODULES.find((x) => x.id === r.moduleId)
                 return (
                   <div key={row.key} onKeyDown={onEsc(() => { if (cleanUnsaved(row)) revertRule(row) })} className={`${CLEAN_COLS} items-start border-b border-stroke-subsection py-1`}>
                     <div className="min-w-0 pl-4 pr-1">
                       {/* the module is fixed once the rule is saved; only how long data is kept can change */}
                       {row.base ? (
                         <span className="flex h-8 items-center truncate text-interface-body-m-normal text-text-default-regular" title="The module can't be changed once saved. Remove the rule to clean up a different module.">
-                          {(() => { const m = MODULES.find((x) => x.id === r.moduleId); return m ? moduleLabel(m) : r.moduleId })()}
+                          {mod ? moduleLabel(mod) : r.moduleId}
                         </span>
                       ) : (
                         <ModuleSelect value={r.moduleId} onChange={(v) => setRule(row.key, { moduleId: v })}
                         options={MODULES.filter((m) => m.id === r.moduleId || !moduleTaken(m.id))} />
                       )}
+                      {/* read-only: what this module's data is */}
+                      {mod && <p className="pb-1.5 text-interface-body-s-normal text-text-default-subdued">{mod.desc}</p>}
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}
