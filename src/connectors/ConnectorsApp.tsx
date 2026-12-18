@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { BookOpen, Briefcase, CheckCircle, MagnifyingGlass, MoonStars, PlugsConnected, X } from '@phosphor-icons/react'
+import { BookOpen, Briefcase, CheckCircle, MagnifyingGlass, MoonStars, PlugsConnected, Sparkle, X } from '@phosphor-icons/react'
 import { RAIL_TX as RAIL } from '../txlogs/rail'
 import { CATEGORIES, CONNECTORS, type CategoryId, type Connector, LLM_PROVIDERS, type LlmProviderId, TONE } from './data'
 import { BRAND_LOGOS } from './brandLogos'
@@ -197,7 +197,8 @@ function ConnectorCard({ c, active, connected, subtitle, onAction }: { c: Connec
           </span>
           {connected && <span className="ml-auto inline-flex h-5 items-center gap-1 rounded-[3px] bg-surface-color-green-default-subtle px-1.5 text-interface-labels-xxs-normal text-text-color-success"><CheckCircle size={12} weight="fill" />Connected</span>}
         </div>
-        <h3 className="mt-3 text-interface-titles-l-normal text-text-default-regular">{c.name}</h3>
+        {c.soon && <p className="mt-3 flex items-center gap-1 text-interface-body-s-normal text-text-color-amber"><Sparkle size={12} weight="fill" />Coming Soon</p>}
+        <h3 className={`${c.soon ? 'mt-1' : 'mt-3'} text-interface-titles-l-normal text-text-default-regular`}>{c.name}</h3>
         <p className="mt-1 text-interface-body-s-light text-text-default-subdued">{c.desc}</p>
         {subtitle && <div className="mt-2 text-interface-body-s-normal text-text-default-regular">{subtitle}</div>}
         {c.uses && (
@@ -209,13 +210,13 @@ function ConnectorCard({ c, active, connected, subtitle, onAction }: { c: Connec
           </div>
         )}
       </div>
-      <div className="border-t border-stroke-subsection px-4 py-3">
+      {!c.soon && <div className="border-t border-stroke-subsection px-4 py-3">
         <button onClick={onAction}
           className={btnClass('secondary')}>
           {plug && <PlugsConnected size={16} className="text-icon-default" />}
           {label}
         </button>
-      </div>
+      </div>}
     </div>
   )
 }

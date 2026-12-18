@@ -9,7 +9,7 @@ import type { CleanupRule } from '../connectors/DataCleanupPanel'
 import {
   type BlockedApi, CLIENT_ID, CLIENT_SECRET, CURRENT_USER, type Domain, type Env, type InternalIp, type PartnerGroup, type Product, type WorkspaceConfig,
 } from './data'
-import { Button, Card, CopyButton, InfoTip, NumberInput, PageTabs, PeriodSelect, PlainFields, Row, SaveBar, SecretInput, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
+import { Button, Card, CopyButton, NumberInput, PageTabs, PeriodSelect, PlainFields, Row, SaveBar, SecretInput, Slot, SubRows, Tag, TextInput, Toggle, useDraft } from './ui'
 
 /* ── Profile (unchanged from preprod) ─────────────────────────── */
 export function ProfilePage() {
@@ -105,7 +105,7 @@ function RowAction({ unsaved, isNew, invalid, noun, onSave, onRemove, onInvalid 
   )
 }
 /* description of a rule that isn't saved yet: wraps onto as many lines as it needs, so it's all visible while it's written */
-function DescArea({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string | null }) {
+function DescArea({ value, onChange, error, autoFocus, onBlur }: { value: string; onChange: (v: string) => void; error: string | null; autoFocus?: boolean; onBlur?: () => void }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const fit = () => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px` } }
   useEffect(fit, [value])
@@ -113,11 +113,49 @@ function DescArea({ value, onChange, error }: { value: string; onChange: (v: str
   useEffect(() => { const t = ref.current; if (!t) return; let w = 0; const ro = new ResizeObserver(([e]) => { if (e.contentRect.width !== w) { w = e.contentRect.width; fit() } }); ro.observe(t); return () => ro.disconnect() }, [])
   return (
     <div>
-      <textarea ref={ref} rows={1} aria-label="Rule description" value={value} onChange={(e) => onChange(e.target.value)} placeholder="Description"
+      <textarea ref={ref} rows={1} aria-label="Rule description" autoFocus={autoFocus} onBlur={onBlur} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Description"
         className={`-ml-3 block w-[calc(100%+12px)] resize-none overflow-hidden rounded-[4px] bg-transparent px-3 py-1.5 text-interface-body-s-normal text-text-default-subdued outline-none placeholder:text-text-default-disabled hover:bg-surface-default-underground focus:bg-surface-default-underground focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-stroke-active ${error ? 'outline outline-1 -outline-offset-1 outline-stroke-red-regular' : ''}`} />
       {error && <p className="mt-1 pb-1.5 text-interface-body-s-light text-text-color-red">{error}</p>}
     </div>
   )
+}
+/* description that sits collapsed to one line; a More link beside it opens the rest when it doesn't fit.
+   With onEdit, clicking the text starts editing it */
+function CollapsibleText({ text, onEdit }: { text: string; onEdit?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const el = ref.current; if (!el) return
+    const check = () => setCut(el.scrollHeight > el.clientHeight + 1)
+    check(); const ro = new ResizeObserver(check); ro.observe(el); return () => ro.disconnect()
+  }, [text, open])
+  const body = 'text-interface-body-s-normal text-text-default-subdued'
+  return (
+    <div className="flex items-start gap-1 pb-1.5">
+      {onEdit ? (
+        <button type="button" onClick={onEdit} title="Click to edit"
+          className={`-ml-1.5 min-w-0 flex-1 cursor-text rounded-[4px] px-1.5 py-0.5 text-left hover:bg-surface-default-underground ${body}`}>
+          <p ref={ref} className={open ? '' : 'line-clamp-1'}>{text}</p>
+        </button>
+      ) : (
+        <p ref={ref} className={`min-w-0 flex-1 py-0.5 ${body} ${open ? '' : 'line-clamp-1'}`}>{text}</p>
+      )}
+      {(cut || open) && (
+        /* a text link, not a caret, so it can't be mistaken for the dropdowns in the same table */
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={open ? 'Show less' : 'Show full description'}
+          className="shrink-0 rounded-[3px] px-1 py-0.5 text-interface-body-s-normal text-text-color-blue hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-stroke-active">
+          {open ? 'Less' : 'More'}
+        </button>
+      )}
+    </div>
+  )
+}
+/* a saved rule's description: collapsed until clicked, then an editable field until you click away */
+function RuleDesc({ value, onChange, error, fresh }: { value: string; onChange: (v: string) => void; error: string | null; fresh: boolean }) {
+  const [editing, setEditing] = useState(false)
+  if (fresh || editing || error) return <DescArea value={value} onChange={onChange} error={error} autoFocus={editing} onBlur={() => setEditing(false)} />
+  return <CollapsibleText text={value} onEdit={() => setEditing(true)} />
 }
 /* Esc in an unsaved row drops its edits (or the row, if it's new), unless a dropdown is open */
 const onEsc = (fn: () => void) => (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role=listbox]')) fn() }
@@ -203,9 +241,10 @@ const fmtStamp = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '
 function Stamp({ user, at }: { user?: string; at?: string }) {
   if (!user || !at) return <span className="flex h-8 items-center px-4 text-interface-body-s-light text-text-default-disabled">—</span>
   return (
-    <div className="min-w-0 px-4 py-1">
-      <p className="truncate text-interface-body-s-normal text-text-default-regular" title={user}>{user}</p>
-      <p className="truncate text-interface-body-s-light text-text-default-subdued">{fmtStamp(at)}</p>
+    /* username sits on the field line; the date drops to the subtext line, level with the descriptions in the same row */
+    <div className="min-w-0 px-4">
+      <p className="flex h-8 items-center truncate text-interface-body-s-normal text-text-default-regular" title={user}>{user}</p>
+      <p className="mt-0.5 truncate text-interface-body-s-light text-text-default-subdued">{fmtStamp(at)}</p>
     </div>
   )
 }
@@ -347,8 +386,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
 
       {tab === 'data' && <>
       {/* rules as a small table across the card — one rule per line, columns line up */}
-      <Card id="ws-block" title="Block API capturing" desc="Calls that match a rule's path pattern and method aren't recorded while the rule is on."
-        action={<InfoTip label="About path patterns" text="Path patterns are regular expressions matched against the request path, e.g. ^/admin/.*" />}>
+      <Card id="ws-block" title="Block API capturing" desc="Calls that match a rule's path pattern and method aren't recorded while the rule is on.">
           <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${BLOCK_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
@@ -365,7 +403,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                     <TextInput ariaLabel="Rule name" value={b.name} onChange={(v) => setBlocked(b.id, { name: v })} placeholder="Name" error={showErr(b) && !b.name.trim() ? 'Enter a name.' : null} />
                     {/* the description always shows under the name, in description style; click it to edit */}
                     <div>
-                      <DescArea value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={showErr(b) && !b.description.trim() ? 'Enter a description.' : null} />
+                      <RuleDesc fresh={!savedRule(b.id)} value={b.description} onChange={(v) => setBlocked(b.id, { description: v })} error={showErr(b) && !b.description.trim() ? 'Enter a description.' : null} />
                     </div>
                   </div>
                   <div className="min-w-0 pl-4 pr-1"><TextInput ariaLabel="Path pattern" mono value={b.pattern} onChange={(v) => setBlocked(b.id, { pattern: v })} placeholder="^/admin/.*" error={showErr(b) ? pathErr(b.pattern) : null} /></div>
@@ -383,8 +421,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
           </PlainFields></div>
       </Card>
       {/* pick module and period right in the table */}
-      <Card id="ws-cleanup" title="Data cleanup" desc="Removes old data from the modules you choose. Deleted data can't be recovered."
-        action={<InfoTip label="About data cleanup" text="Runs every day at 00:00. Anything older than the period you keep is removed." />}>
+      <Card id="ws-cleanup" title="Data cleanup" desc="Removes old data from the modules you choose. Deleted data can't be recovered.">
           <div className="py-4"><PlainFields>
             <div className="overflow-hidden rounded-[8px] border border-stroke-subsection">
               <div className={`${CLEAN_COLS} border-b border-stroke-subsection bg-surface-table-header text-interface-body-s-normal text-text-default-subtle`}>
@@ -420,7 +457,7 @@ export function WorkspacePage({ saved, cleanup, onSave, onSaveCleanup }: {
                         options={MODULES.filter((m) => m.id === r.moduleId || !moduleTaken(m.id))} />
                       )}
                       {/* read-only: what this module's data is */}
-                      {mod && <p className="pb-1.5 text-interface-body-s-normal text-text-default-subdued">{mod.desc}</p>}
+                      {mod && <CollapsibleText text={mod.desc} />}
                     </div>
                     <div className="min-w-0 pl-4 pr-1">
                       <PeriodSelect ariaLabel="Keep data for" value={r.range ?? null} presets={PERIOD_DAYS} min={1} max={90}
